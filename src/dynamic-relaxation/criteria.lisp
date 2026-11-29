@@ -228,6 +228,8 @@
         (if (> oobf-denom 0d0)
             (setf oobf (/ oobf-num oobf-denom))
             (setf oobf (if (> oobf-num 0d0) sb-ext:double-float-positive-infinity 0d0)))
+        ;; (when (< oobf-denom 1d-15)
+        ;;   (setf oobf oobf-num))
         (values energy oobf power)))))
 
 (defgeneric estimate-energy-norm (sim))

@@ -30,6 +30,20 @@
                    vel)))
     (declare (double-float disp vel norm))
     norm))
+(defun power-convergence-norm (sim)
+  (let* ((power
+           (cl-mpm::reduce-over-global-nodes-sum
+            sim
+            (lambda (n)
+              (if (and (cl-mpm/mesh::node-active n))
+                  (cl-mpm/fastmaths:dot
+                   (cl-mpm/mesh::node-velocity n)
+                   (cl-mpm/mesh::node-force n))
+                  0d0)))))
+    power))
+
+
+
 (defmethod cl-mpm::update-dynamic-stats ((sim cl-mpm/dynamic-relaxation::mpm-sim-dr-dynamic))
   (with-accessors ((stats-energy cl-mpm::sim-stats-energy)
                    (stats-oobf cl-mpm::sim-stats-oobf)
@@ -44,6 +58,10 @@
       (incf stats-work p))
     (setf stats-strain (estimate-strain-energy sim))
     ;; (setf stats-oobf (displacement-convergence-norm sim))
+    ;; (setf stats-oobf (power-convergence-norm sim))
+    ;; (if *initial-residual*
+    ;;     (setf stats-oobf (/ stats-oobf *initial-residual*))
+    ;;     (setf *initial-residual* stats-oobf))
     ))
 
 
@@ -143,7 +161,6 @@
                        (true-damping cl-mpm/dynamic-relaxation::sim-true-damping)
                        (damping-algo cl-mpm::sim-damping-algorithm)
                        (agg-elems cl-mpm/aggregate::sim-agg-elems)
-                       ;; (dt cl-mpm::sim-dt)
                        (dt-loadstep cl-mpm/dynamic-relaxation::sim-dt-loadstep)
                        (enable-dynamics sim-enable-dynamics)
                        (damping-scale cl-mpm/dynamic-relaxation::sim-damping-scale)
@@ -162,8 +179,10 @@
                   (> dt-loadstep 0d0))
                  (dr-calculate-forces-implicit-dynamic node true-damping 0d0 mass-scale dt-loadstep)
                  (cl-mpm::calculate-forces-midpoint node 0d0 0d0 mass-scale)))))
+
         (cl-mpm::compute-reaction-force sim)
         (cl-mpm::apply-essential-bcs sim)
+
         (when enable-aggregate
           (cl-mpm/aggregate::iterate-over-dimensions
            (cl-mpm::mesh-nd mesh)
@@ -179,10 +198,7 @@
                     (work-vec (grab-new))
                     (work-vec-agg (grab-new))
                     (fg (grab-new))
-                    (f (grab-new))
-                    ;; (work-vec (cl-mpm/utils::arb-vector (length (cl-mpm/aggregate::sim-agg-nodes-fd sim))))
-                    ;; (work-vec-agg (cl-mpm/utils::arb-vector (length (cl-mpm/aggregate::sim-agg-nodes-fdc sim))))
-                    )
+                    (f (grab-new)))
                (cl-mpm/utils::resize-vector fg (cl-mpm/utils::sparse-matrix-nrows e))
                (cl-mpm/utils::resize-vector f (cl-mpm/utils::sparse-matrix-nrows et))
                (cl-mpm/aggregate::aggregate-vec
@@ -219,7 +235,6 @@
                  (cl-mpm/aggregate::zero-global sim #'cl-mpm/mesh::node-acceleration d)
                  (cl-mpm/aggregate::project-int-vec sim acc #'cl-mpm/mesh::node-acceleration d))))))
 
-        ;; (when (= (mod solve-count damping-update-count) 0))
         (setf damping (the double-float (cl-mpm/dynamic-relaxation::dr-estimate-damping sim)))
 
         (cl-mpm:iterate-over-nodes
@@ -293,11 +308,12 @@
                   node
                 (declare (type double-float svp mp-mass)
                          (double-float node-mass))
-                (when (and node-active (> svp 1d-15))
+                (when (and node-active (> svp 0d-15))
                   (sb-thread::with-mutex ((cl-mpm/mesh::node-lock node))
                     (incf node-mass
                           (the double-float
                                (*
+                                1d0
                                 (the double-float
                                      (+
                                       (* (/ 1d0 (expt dt-true 1)) true-damping)
@@ -315,12 +331,10 @@
     ;; (setf (cl-mpm::sim-dt-scale sim) 0.9d0)
     (map-stiffness sim)
     (map-mass-stiffness sim)
-     (loop for bc across bcs-force-list
-           do (cl-mpm/bc::assemble-bc-stiffness sim bc dt-true))
+    (loop for bc across bcs-force-list
+          do (cl-mpm/bc::assemble-bc-stiffness sim bc dt-true))
     (cl-mpm::apply-essential-bcs sim)
-
     (cl-mpm/ghost::apply-ghost-stiffness sim)
-
     (cl-mpm/aggregate::update-mass-matrix sim)
     (setf (cl-mpm:sim-dt sim) 1d0)
     ))
@@ -360,11 +374,9 @@
     (cl-mpm/penalty::reset-penalty sim)
     (cl-mpm::reset-nodes-force sim)
     (cl-mpm::apply-essential-bcs sim)
-
     (cl-mpm::update-stress mesh mps dt-loadstep fbar)
     (cl-mpm::apply-force-bcs sim dt-loadstep)
     (cl-mpm/damage::calculate-damage sim dt-loadstep)
-
     (cl-mpm::p2g-force-fs sim)
     (when (= (mod solve-count mass-update-iter) 0)
       (update-node-fictious-mass sim))
@@ -406,6 +418,7 @@
     ;; (cl-mpm::update-stress mesh mps dt-loadstep fbar)
     ;; (cl-mpm/damage::calculate-damage sim (* 2d0 dt-loadstep))
     )
+  (cl-mpm::apply-essential-bcs sim)
   (cl-mpm::update-dynamic-stats sim)
   (call-next-method)
   ;; (cl-mpm::reset-mesh-active sim)
@@ -446,8 +459,7 @@
                (enable-aggregate cl-mpm/aggregate::enable-aggregate)
                (damping cl-mpm::damping-factor)
                (vel-algo cl-mpm::velocity-algorithm)
-               (solve-count cl-mpm/dynamic-relaxation::solve-count)
-               )
+               (solve-count cl-mpm/dynamic-relaxation::solve-count))
       sim
     (setf (cl-mpm/dynamic-relaxation::sim-solve-count sim) 0)
     ;; (cl-mpm::reset-mesh-active sim)
@@ -474,14 +486,14 @@
     (setf initial-setup t)))
 
 
-
+(defparameter *initial-residual* nil)
 (defun super-step (sim)
   (let ((crit (cl-mpm/dynamic-relaxation::sim-convergence-critera sim))
         (dt (cl-mpm::sim-dt sim))
         (dt-scale (cl-mpm::sim-dt-scale sim))
         (true-damping (cl-mpm::sim-damping-factor sim)))
     (setf (cl-mpm/dynamic-relaxation::sim-sub-stepping sim) t)
-    (setf (sim-dt-loadstep sim) (* 1d0 dt))
+    (setf (sim-dt-loadstep sim) dt)
     ;; (change-class sim 'cl-mpm/dynamic-relaxation::mpm-sim-dr-dynamic)
     (setf (cl-mpm/dynamic-relaxation::sim-true-damping sim) true-damping)
     (labels ((try-step ()
@@ -490,15 +502,18 @@
                          (conv-crit crit)
                          (residual-normaliser nil)
                          (substeps 20))
+                     (setf *initial-residual* nil)
                      (generalised-staggered-solve
                       sim
                       :crit conv-crit
                       :substeps substeps
-                      :sub-conv-steps 500
-                      :dt-scale 0.9d0
+                      :sub-conv-steps 50
+                      :dt-scale 0.9d0;dt-scale
                       :damping (sqrt 2d0)
                       :max-damage-inc 1.1d0
-                      :max-plastic-inc nil;10d0
+                      :max-plastic-inc nil
+                      :min-tangent-ratio nil
+
                       :post-iter-step (lambda (i e o)
                                         (format t "Dynamic substep ~D~%" i)
                                         ;; (check-damage-increment sim)
@@ -512,28 +527,29 @@
                      t)
                  (cl-mpm/errors:error-simulation (c)
                    (princ c)
-                   ;; (cl-mpm::reset-loadstep sim)
-                   (cl-mpm:iterate-over-mps
-                    (cl-mpm:sim-mps sim)
-                    (lambda (mp)
-                      (cl-mpm/particle::reset-loadstep-mp mp)))
-                   (cl-mpm::reset-node-displacement sim)
+                   (break)
+                   (cl-mpm::reset-loadstep sim)
+                   ;; (cl-mpm:iterate-over-mps
+                   ;;  (cl-mpm:sim-mps sim)
+                   ;;  (lambda (mp)
+                   ;;    (cl-mpm/particle::reset-loadstep-mp mp)))
+                   ;; (cl-mpm::reset-node-displacement sim)
                    nil))))
       (let ((conv nil)
             (dt-step (- dt 1d-15)))
         (loop while (> dt-step 0d0)
               do
                  (let ((max-dt-refines 8))
-                  (loop for i from 0 to max-dt-refines
-                        while (not conv)
-                        do (progn
-                             (setf conv (try-step))
-                             (unless conv
-                               (format t "Implicit dynamic refine ~D - dt step ~A~%" i (sim-dt-loadstep sim))
-                               (setf (sim-dt-loadstep sim) (/ (sim-dt-loadstep sim)
-                                                              2d0))))
-                           finally (when (= i max-dt-refines)
-                                     (error "Auto-stepping implicit dynamic scheme failed")))
+                   (loop for i from 0 to max-dt-refines
+                         while (not conv)
+                         do (progn
+                              (setf conv (try-step))
+                              (unless conv
+                                (format t "Implicit dynamic refine ~D - dt step ~A~%" i (sim-dt-loadstep sim))
+                                (setf (sim-dt-loadstep sim) (/ (sim-dt-loadstep sim)
+                                                               2d0))))
+                         finally (when (= i max-dt-refines)
+                                   (error "Auto-stepping implicit dynamic scheme failed")))
                    (decf dt-step (sim-dt-loadstep sim))))))
     (incf *total-step*)
     (setf (cl-mpm::sim-dt-scale sim) dt-scale)

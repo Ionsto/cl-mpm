@@ -2,7 +2,7 @@
 (declaim #.cl-mpm/settings:*optimise-setting*)
 
 (defun apply-isotropic-degredation (mp)
-  (with-accessors ((damage        cl-mpm/particle::mp-damage-tension)
+  (with-accessors ((damage        cl-mpm/particle::mp-damage)
                    (undamaged-stress        cl-mpm/particle::mp-undamaged-stress)
                    (j cl-mpm/particle::mp-deformation-jacobian-strain)
                    (stress        cl-mpm/particle::mp-stress)

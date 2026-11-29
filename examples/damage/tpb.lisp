@@ -17,10 +17,15 @@
 ;; (asdf:compile-system :cl-mpm :force T)
 (declaim (optimize (debug 3) (safety 3) (speed 0)))
 
+(defmethod cl-mpm::update-particle (mesh (mp cl-mpm/particle::particle-elastic) dt)
+  (cl-mpm::update-particle-kirchoff mesh mp dt)
+  ;; (cl-mpm::update-domain-deformation mesh mp dt)
+  (cl-mpm::update-domain-stretch mesh mp dt)
+  ;; (cl-mpm::update-domain-polar mesh mp dt)
+  ;; (cl-mpm::scale-domain-size mesh mp)
+  )
 
 
-(defmethod cl-mpm::update-stress-mp (mesh (mp cl-mpm/particle::particle-elastic-damage) dt fbar)
-  (cl-mpm::update-stress-kirchoff-dynamic-relaxation mesh mp dt fbar))
 
 (declaim (notinline plot))
 (defun plot-domain (sim)
@@ -81,8 +86,7 @@
 (declaim (notinline setup-test-column))
 (defun setup-test-column (size block-size offset &key (e-scale 1) (mp-scale 1)
                                                    (epsilon-scale 1d2)
-                                                   (pinned-edge nil)
-                                                   )
+                                                   (pinned-edge nil))
   (let* ((E (* 15.3d9 ;1.16d0
                ))
          (nu 0.15d0)
@@ -93,10 +97,10 @@
                ;; :sim-type 'cl-mpm/dynamic-relaxation::mpm-sim-dr-ul
                :sim-type 'cl-mpm/dynamic-relaxation::mpm-sim-dr-damage-ul
                :args-list (list
-                           :enable-aggregate nil
-                           :ghost-factor (* 1d-2 (cl-mpm/utils::calculate-p-wave-modulus E nu))
+                           :enable-aggregate t
+                           :ghost-factor nil;(* 1d-2 (cl-mpm/utils::calculate-p-wave-modulus E nu))
                            :enable-damage t
-                           :enable-split t
+                           :enable-split nil
                            :max-split-depth 8
                            :split-factor (* (sqrt 2) (/ 1d0 mp-scale))
                            )))
@@ -366,16 +370,18 @@
       (format t "~A~%" h-x)
       (cl-mpm:add-bcs-force-list
        sim
-       (list
-        ;; (cl-mpm/bc:make-bcs-from-list
-        ;;  (list
-        ;;   *penalty-controller*))
-        ;; (cl-mpm/bc:make-bcs-from-list
-        ;;  (list
-        ;;   *penalty-point*))
-        (cl-mpm/bc:make-bcs-from-list
-         (list
-          *penalty*))))
+       *penalty*
+       ;; (list
+       ;;  ;; (cl-mpm/bc:make-bcs-from-list
+       ;;  ;;  (list
+       ;;  ;;   *penalty-controller*))
+       ;;  ;; (cl-mpm/bc:make-bcs-from-list
+       ;;  ;;  (list
+       ;;  ;;   *penalty-point*))
+       ;;  (cl-mpm/bc:make-bcs-from-list
+       ;;   (list
+       ;;    *penalty*)))
+       )
       sim)))
 
 
@@ -537,19 +543,6 @@
     )
   )
 
-;; (setf lparallel:*kernel* (lparallel:make-kernel 8 :name "custom-kernel"))
-;; (push (lambda ()
-;;         (format t "Closing kernel~%")
-;;         (lparallel:end-kernel))
-;;       sb-ext:*exit-hooks*)
-;; (setup)
-;; (run)
-
-;; (time
-;;  (dotimes (i 1)
-;;    (cl-mpm::update-stress (cl-mpm:sim-mesh *sim*)
-;;                           (cl-mpm:sim-mps *sim*)
-;;                           (cl-mpm:sim-dt *sim*))))
 
 
 (defun plot-stress-damage ()
@@ -786,10 +779,11 @@
             (get-load))))
 (defun test ()
   (defparameter *displacement* 0d0)
+  (cl-mpm/utils:set-workers 12)
   (let* ((lstps 10)
          (total-disp -0.2d-3)
          (output-dir (format nil "./output-pen/")))
-    (setup :refine 1 :mps 3 :epsilon-scale 1d2 :pinned-edge nil)
+    (setup :refine 1 :mps 3 :epsilon-scale 1d2 :pinned-edge t)
     (setf (cl-mpm/damage::sim-enable-length-localisation *sim*) nil)
     (setf cl-mpm/damage::*enable-reflect-x* t)
     (setf (cl-mpm::sim-gravity *sim*) 0d4)
@@ -809,11 +803,7 @@
                          (setf *displacement* (* total-disp percent))
                          (cl-mpm/penalty::bc-set-displacement
                           *penalty*
-                          (cl-mpm/utils:vector-from-list (list 0d0 *displacement* 0d0)))
-                         ;; (let ((delta (- *displacement* *last-pos*)))
-                         ;;   (cl-mpm/penalty::bc-increment-center *penalty* (cl-mpm/utils:vector-from-list (list 0d0 delta 0d0)))
-                         ;;   (setf *last-pos* *displacement*))
-                         )
+                          (cl-mpm/utils:vector-from-list (list 0d0 *displacement* 0d0))))
      :pre-step (lambda ()
                  (output-disp-header output-dir)
                  (output-disp-data output-dir))
@@ -824,11 +814,14 @@
                        (output-disp-data output-dir))
      :load-steps lstps
      :enable-damage t
-     :damping 1d0;(sqrt 2)
+     :damping (sqrt 2d0)
      :substeps 20
+     :sub-conv-steps 100
      :criteria 1d-3
      :max-adaptive-steps 10
      :save-vtk-dr t
      :save-vtk-loadstep t
      :max-damage-inc 0.6d0
-     :dt-scale 1d0)))
+     :dt-scale 0.9d0)))
+
+

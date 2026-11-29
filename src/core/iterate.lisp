@@ -554,7 +554,7 @@ weight greater than 0, calling func with the mesh, mp, node, svp, and grad"
                                        (grad-x (* weight-y (cl-mpm/shape-function::shape-linear-dsvp dist-x h)))
                                        (grad-y (* weight-x (cl-mpm/shape-function::shape-linear-dsvp dist-y h))))
                                   (declare (double-float weight-x weight-y grad-x grad-y weight))
-                                  (when (< 0d0 weight)
+                                  (when t;(< 0d0 weight)
                                       (funcall func node weight (cl-mpm/utils::make-gradients grad-x grad-y 0d0)))))))))))))
 
 
@@ -625,7 +625,7 @@ weight greater than 0, calling func with the mesh, mp, node, svp, and grad"
                                                            (weightsy (the double-float (cl-mpm/shape-function::shape-gimp disty (* 0.5d0 doy) h)))
                                                            (weight (* weightsx weightsy)))
                                                       (declare (double-float weightsx weightsy weight))
-                                                      (when (< 0d0 weight)
+                                                      (when t;(< 0d0 weight)
                                                         (let* ((node (cl-mpm/mesh::get-node-values mesh (+ ix dx) (+ iy dy) 0))
                                                                (weights-fbar-x (the double-float (cl-mpm/shape-function::shape-gimp-fbar distx (* 0.5d0 dox) h)))
                                                                (weights-fbar-y (the double-float (cl-mpm/shape-function::shape-gimp-fbar disty (* 0.5d0 doy) h)))
@@ -680,7 +680,7 @@ weight greater than 0, calling func with the mesh, mp, node, svp, and grad"
                                          (declare (dynamic-extent domain))
                                          (declare (type double-float h)
                                                   (type list domain))
-                                         (when (< 0d0 weight)
+                                         (when t;(< 0d0 weight)
                                            (let* ((node (cl-mpm/mesh:get-node mesh id))
                                                   (lin-grads (mapcar (lambda (d l)
                                                                        (cl-mpm/shape-function::shape-gimp-dsvp d l h))

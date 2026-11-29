@@ -70,6 +70,7 @@
     :accessor sim-initial-setup)
    (mass-matrix-form
     :initform :P-WAVE
+    :initarg :mass-matrix
     :accessor sim-mass-matrix-form))
   (:documentation "DR solved quasi-static implicit mpm"))
 

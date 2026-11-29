@@ -302,7 +302,7 @@
           #'+))
         (setf
          denom
-         (* dt
+         (* 1d0
             (cl-mpm::reduce-over-nodes
              mesh
              (lambda (node)
@@ -326,8 +326,7 @@
       (with-accessors ((mesh cl-mpm:sim-mesh))
           sim
         (let ((num 0d0)
-              (denom 0d0)
-              (dt 1d0))
+              (denom 0d0))
           (declare (double-float denom num))
           (setf
            num
@@ -342,31 +341,28 @@
                     (cl-mpm/fastmaths:fast-.-
                      (cl-mpm/mesh::node-residual-prev node)
                      (cl-mpm/mesh::node-residual node)
-                     (grab-new-vector)
-                     ))
+                     (grab-new-vector)))
                    0d0))
              #'+)
             0d0))
           (setf
            denom
-           (* 1d0
-              (the double-float
-                   (float
-                    (cl-mpm::reduce-over-nodes
-                     mesh
-                     (lambda (node)
-                       (the double-float
-                            (if (and (cl-mpm/mesh:node-active node)
-                                     (not (cl-mpm/mesh::node-agg node)))
-                                (progn
-                                  (*
-                                   (the double-float (cl-mpm/mesh:node-mass node))
-                                   (the double-float (cl-mpm/fastmaths::mag-squared
-                                                      (cl-mpm/mesh::node-velocity node)))))
-                                0d0)))
-                     #'+)
-                    0d0
-                    ))))
+           (the double-float
+                (float
+                 (cl-mpm::reduce-over-nodes
+                  mesh
+                  (lambda (node)
+                    (the double-float
+                         (if (and (cl-mpm/mesh:node-active node)
+                                  (not (cl-mpm/mesh::node-agg node)))
+                             (progn
+                               (*
+                                (the double-float (cl-mpm/mesh:node-mass node))
+                                (the double-float (cl-mpm/fastmaths::mag-squared
+                                                   (cl-mpm/mesh::node-velocity node)))))
+                             0d0)))
+                  #'+)
+                 0d0)))
 
           (when (cl-mpm/aggregate::sim-enable-aggregate sim)
             (cl-mpm/aggregate::iterate-over-dimensions-with-mutex

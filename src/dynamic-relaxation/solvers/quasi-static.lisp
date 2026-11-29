@@ -218,29 +218,32 @@
                 (when node-active
                   (let ((grads (cl-mpm::gradient-push-forwards-cached
                                 grads
-                                df-inv)))
-                    (when (> svp 0d-25)
+                                df-inv))
+                        )
+                    (when t;(> svp 0d-25)
                       (sb-thread::with-mutex ((cl-mpm/mesh::node-lock node))
-                        ;; (incf
-                        ;;  (cl-mpm/utils:varef (cl-mpm/mesh::node-mass-vector node) 0)
-                        ;;  (the double-float
-                        ;;       (*
-                        ;;        (max
-                        ;;          (expt (cl-mpm/utils::gradients-dx grads) 2)
-                        ;;          (expt (cl-mpm/utils::gradients-dy grads) 2)
-                        ;;          (expt (cl-mpm/utils::gradients-dz grads) 2))
-                        ;;        mp-factor)))
-                        (dotimes (i nd)
-                          (incf
-                           (cl-mpm/utils:varef (cl-mpm/mesh::node-mass-vector node) i)
-                           (the double-float
-                                (*
-                                 (case i
-                                   (0 (expt (cl-mpm/utils::gradients-dx grads) 2))
-                                   (1 (expt (cl-mpm/utils::gradients-dy grads) 2))
-                                   (2 (expt (cl-mpm/utils::gradients-dz grads) 2)))
-                                 mp-factor))
-                           ))
+                        (incf
+                         (cl-mpm/utils:varef (cl-mpm/mesh::node-mass-vector node) 0)
+                         (the double-float
+                              (*
+                               0.5d0
+                               (max
+                                 (expt (cl-mpm/utils::gradients-dx grads) 2)
+                                 (expt (cl-mpm/utils::gradients-dy grads) 2)
+                                 (expt (cl-mpm/utils::gradients-dz grads) 2))
+                               mp-factor)))
+                        ;; (dotimes (i nd)
+                        ;;   (incf
+                        ;;    (cl-mpm/utils:varef (cl-mpm/mesh::node-mass-vector node) i)
+                        ;;    (the double-float
+                        ;;         (*
+                        ;;          0.5d0
+                        ;;          (abs
+                        ;;           (case i
+                        ;;             (0 (expt (cl-mpm/utils::gradients-dx grads) 2))
+                        ;;             (1 (expt (cl-mpm/utils::gradients-dy grads) 2))
+                        ;;             (2 (expt (cl-mpm/utils::gradients-dz grads) 2))))
+                        ;;          mp-factor))))
                         ))))))))))
       (cl-mpm::iterate-over-nodes
        mesh
@@ -314,6 +317,8 @@
     (:IMPLICIT-APPROX (implicit-approx-assemble-stiffness sim))
     (:IMPLICIT (implicit-assemble-stiffness sim)))
   ;; (map-stiffness-quasi-static sim)
+  ;; (map-stiffness-original-quasi-static sim)
+  ;; (map-stiffness-quasi-static sim)
   ;; (implicit-assemble-stiffness sim)
   )
 
@@ -341,11 +346,12 @@
                    (dt cl-mpm:sim-dt)
                    )
       sim
-    (cl-mpm::iterate-over-nodes
-     mesh
-     (lambda (n)
-       (when (cl-mpm/mesh:node-active n)
-         (cl-mpm/fastmaths::fast-zero (cl-mpm/mesh::node-velocity n)))))
+    (when (eq (cl-mpm::sim-velocity-algorithm sim) :QUASI-STATIC)
+      (cl-mpm::iterate-over-nodes
+       mesh
+       (lambda (n)
+         (when (cl-mpm/mesh:node-active n)
+           (cl-mpm/fastmaths::fast-zero (cl-mpm/mesh::node-velocity n))))))
     (cl-mpm::g2p
      mesh
      mps
