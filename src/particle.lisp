@@ -742,9 +742,16 @@
     ;;     (the double-float (expt (the double-float (exp (- lmax))) 1))))
     (let ((lmax (cl-mpm/fastmaths::min-eigenvalue-3x3 eps)))
       ;; (the double-float (expt (the double-float (exp (- lmax))) 1))
-      (-
+      (* 
        (the double-float (expt (the double-float (exp (- lmax))) 1))
-       (/ lmax j)))))
+       (-
+        1d0
+        lmax))
+      ;; (the double-float (expt (the double-float (exp (- lmax))) 1))
+      ;; (-
+      ;;  (the double-float (expt (the double-float (exp (- lmax))) 1))
+      ;;  (/ lmax j))
+      )))
 
 
 (defgeneric constitutive-model (mp elastic-trial-strain dt)
@@ -1170,6 +1177,10 @@
    (buoyancy-gimp-length
     :accessor mp-buoyancy-gimp-length
     :initform 0d0)
+   (undamaged-tangent-stiffness
+    :accessor mp-undamaged-tangent-stiffness
+    :initform (cl-mpm/utils::tensor-voigt-4th-zeros)
+    :type magicl:matrix/double-float)
    (mp-local-list
     :accessor mp-local-list
     :initform (make-array 0 :fill-pointer 0 :adjustable t)))

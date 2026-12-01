@@ -168,24 +168,47 @@
     (when enable-plasticity
         (progn
           (multiple-value-bind (sig eps-e f inc pmod)
-              (cl-mpm/ext::constitutive-mohr-coulomb stress-u
-                                                     de
-                                                     strain
-                                                     E
-                                                     nu
-                                                     phi
-                                                     psi
-                                                     coheasion)
-            (setf
-             stress-u sig
-             strain eps-e
-             yield-func f
-             ;; p-mod pmod
-             )
+              (cl-mpm/ext::constitutive-mohr-coulomb
+               stress-u
+               de
+               strain
+               E
+               nu
+               phi
+               psi
+               coheasion
+               (cl-mpm/particle::mp-tangent-stiffness mp))
             (let ()
-              (setf ps-vm (+ ps-vm-1 inc))
-              (setf ps-vm-inc inc)))))
+              (setf
+               stress-u sig
+               strain eps-e
+               yield-func f
+               ps-vm-inc inc
+               ps-vm (+ ps-vm-1 inc))))
+          ;; (multiple-value-bind (sig eps-e f inc pmod)
+          ;;     (cl-mpm/ext::constitutive-mohr-coulomb stress-u
+          ;;                                            de
+          ;;                                            strain
+          ;;                                            E
+          ;;                                            nu
+          ;;                                            phi
+          ;;                                            psi
+          ;;                                            coheasion)
+          ;;   (setf
+          ;;    stress-u sig
+          ;;    strain eps-e
+          ;;    yield-func f
+          ;;    ;; p-mod pmod
+          ;;    )
+          ;;   (let ()
+          ;;     (setf ps-vm (+ ps-vm-1 inc))
+          ;;     (setf ps-vm-inc inc)))
+          ))
     (cl-mpm/utils:voigt-copy-into stress-u stress)
+    (cl-mpm/utils::copy-into
+     (cl-mpm/particle::mp-tangent-stiffness mp)
+     (cl-mpm/particle::mp-undamaged-tangent-stiffness mp))
+    (setf p-mod (cl-mpm/particle::p-wave-from-tangent mp (cl-mpm/particle::mp-tangent-stiffness mp)))
     stress))
 
 (in-package :cl-mpm/damage)
@@ -201,8 +224,7 @@
       mp
     ;; (cl-mpm/damage::apply-isotropic-degredation mp)
     ;; (cl-mpm/damage::apply-vol-tensile-degredation mp)
-    (cl-mpm/damage::apply-tcs-degredation mp)
-    ))
+    (cl-mpm/damage::apply-tcs-elastoplastic-degredation mp)))
 
 (defmethod update-damage ((mp cl-mpm/particle::particle-chalk-delayed) dt)
   (when (cl-mpm/particle::mp-enable-damage mp)

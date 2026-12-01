@@ -268,6 +268,91 @@
                               (/ (+ K (* 4/3 G))
                                  P-0)))))))))
 
+(let* ((a (/ 2d0 3d0))
+       (b (/ -1d0 3d0))
+       (c (/ 1d0 3d0))
+       (dev
+         (cl-mpm/utils::tensor-voigt-4th-from-list
+          (list a b b 0d0 0d0 0d0
+                b a b 0d0 0d0 0d0
+                b b a 0d0 0d0 0d0
+                0d0 0d0 0d0 1d0 0d0 0d0
+                0d0 0d0 0d0 0d0 1d0 0d0
+                0d0 0d0 0d0 0d0 0d0 1d0)))
+       (vol
+         (cl-mpm/utils::tensor-voigt-4th-from-list
+          (list c c c  0d0 0d0 0d0
+                c c c 0d0 0d0 0d0
+                c c c 0d0 0d0 0d0
+                0d0 0d0 0d0 0d0 0d0 0d0
+                0d0 0d0 0d0 0d0 0d0 0d0
+                0d0 0d0 0d0 0d0 0d0 0d0))))
+  (cl-mpm/utils::with-arb-pool
+      (defun apply-tcs-elastoplastic-degredation (mp)
+        (with-accessors ((damage        cl-mpm/particle::mp-damage)
+                         (damage-t      cl-mpm/particle::mp-damage-tension)
+                         (damage-c      cl-mpm/particle::mp-damage-compression)
+                         (damage-s      cl-mpm/particle::mp-damage-shear)
+                         (stress-u      cl-mpm/particle::mp-undamaged-stress)
+                         (stress        cl-mpm/particle::mp-stress)
+                         (p-mod         cl-mpm/particle::mp-p-modulus-0)
+                         (j cl-mpm/particle::mp-deformation-jacobian-strain)
+                         (E cl-mpm/particle::mp-e)
+                         (nu cl-mpm/particle::mp-nu)
+                         (enable-damage cl-mpm/particle::mp-enable-damage))
+            mp
+          (declare (double-float damage damage-t damage-c damage-s))
+          (when (and t)
+
+            (let* ((undamaged-stress (cl-mpm/fastmaths:fast-scale
+                                      stress-u
+                                      (/ 1d0 j)
+                                      (cl-mpm/utils::resize-vector (grab-new) 6)))
+                   (pundamaged (/ (cl-mpm/utils::trace-voigt undamaged-stress) 3d0))
+                   (p pundamaged)
+                   (p-deg 0d0)
+                   (s (cl-mpm/constitutive::deviatoric-voigt undamaged-stress (cl-mpm/utils::resize-vector (grab-new) 6))))
+              (declare (double-float damage-t damage-c damage-s p-deg))
+              (setf
+               p-deg
+               (if (> p 0d0)
+                   (- 1d0 damage-t)
+                   (- 1d0 damage-c)))
+              (setf p (* p p-deg))
+
+              (setf stress
+                    (cl-mpm/fastmaths:fast-.+
+                     (cl-mpm/constitutive::voigt-eye p (cl-mpm/utils::resize-vector (grab-new) 6))
+                     (cl-mpm/fastmaths:fast-scale! s (- 1d0 damage-s))
+                     stress))
+
+              (if (or (> damage 0d0))
+                  (progn
+                    (let* ((de-u (cl-mpm/particle::mp-undamaged-tangent-stiffness mp))
+                           (de (cl-mpm/particle::mp-tangent-stiffness mp)))
+                      (let ()
+                        (cl-mpm/fastmaths::fast-.+
+                         (cl-mpm/fastmaths::fast-scale!
+                          (cl-mpm/fastmaths::fast-@-arb-arb
+                           vol
+                           de-u
+                           :res (cl-mpm/utils::resize-matrix (grab-new) 6 6)
+                           ) p-deg)
+                         (cl-mpm/fastmaths::fast-scale!
+                          (cl-mpm/fastmaths::fast-@-arb-arb
+                           dev
+                           de-u
+                           :res (cl-mpm/utils::resize-matrix (grab-new) 6 6))
+                          (- 1d0 damage-s))
+                         de))))
+                  (progn
+                    ;;Happy path
+                    (cl-mpm/utils::copy-into
+                     (cl-mpm/particle::mp-undamaged-tangent-stiffness mp)
+                     (cl-mpm/particle::mp-tangent-stiffness mp))))
+              (setf p-mod (* 1d0 (cl-mpm/particle::p-wave-from-tangent mp (cl-mpm/particle::mp-tangent-stiffness mp)))))
+            )))))
+
 (defun apply-tcs-strain-degredation (mp)
   (with-accessors ((damage        cl-mpm/particle::mp-damage)
                    (damage-t      cl-mpm/particle::mp-damage-tension)

@@ -424,7 +424,7 @@
                          ))
     (let ((cut-depth (* 0.4d0 shelf-height))
           (cut-width ;; (* 1 mesh-size)
-            (* 2 *length-scale*)))
+            (* 1 *length-scale*)))
       (format t "Crack width:~F~%" (* 1d0 cut-width))
       (cl-mpm/setup::remove-sdf
        *sim*
