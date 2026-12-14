@@ -19,7 +19,8 @@
   ;; (cl-mpm::update-domain-polar mesh mp dt)
   ;; (cl-mpm::update-domain-max-corner-2d mesh mp dt)
   ;; (cl-mpm::update-domain-midpoint mesh mp dt)
-  (cl-mpm::update-domain-stretch mesh mp dt)
+  ;; (cl-mpm::update-domain-stretch mesh mp dt)
+  (cl-mpm::update-domain-deformation mesh mp dt)
   ;; (cl-mpm::scale-domain-size mesh mp)
   )
 
@@ -76,8 +77,7 @@
      :bottom '(nil 0 nil)
      )
 
-    (let ((epsilon-scale 1d2)
-          )
+    (let ((epsilon-scale 1d2))
       (defparameter *penalty*
         (cl-mpm/penalty::make-bc-penalty-distance-point
          *sim*
@@ -167,7 +167,7 @@
      :substeps 100
      :conv-steps 100
      :criteria 1d-9
-     :save-vtk-dr nil
+     :save-vtk-dr t
      :save-vtk-loadstep t
      :dt-scale 0.9d0)))
 

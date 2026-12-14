@@ -8,9 +8,10 @@
 
 (defmethod cl-mpm::update-particle (mesh (mp cl-mpm/particle::particle-elastic) dt)
   (cl-mpm::update-particle-kirchoff mesh mp dt)
-  (cl-mpm::update-domain-deformation mesh mp dt)
-  ;; (cl-mpm::update-domain-stretch mesh mp dt)
+  ;; (cl-mpm::update-domain-deformation mesh mp dt)
+  (cl-mpm::update-domain-stretch mesh mp dt)
   ;; (cl-mpm::update-domain-polar mesh mp dt)
+  ;; (cl-mpm::scale-domain-size mesh mp)
   )
 
 (defun plot-domain ()
@@ -252,15 +253,15 @@
 
 (defun test-both-agg ()
   (cl-mpm/utils:set-workers 8)
-  (dolist (agg (list t))
+  (dolist (agg (list nil))
     (setup :mps 3 :refine 1)
     (setf (cl-mpm::sim-ghost-factor *sim*) nil
           (cl-mpm/aggregate::sim-enable-aggregate *sim*) agg
           ;; (cl-mpm/dynamic-relaxation::sim-mass-matrix-form *sim*) :P-WAVE
-          (cl-mpm/dynamic-relaxation::sim-mass-matrix-form *sim*) :IMPLICIT-APPROX
+          (cl-mpm/dynamic-relaxation::sim-mass-matrix-form *sim*) :IMPLICIT
           )
     (cl-mpm/setup::set-mass-filter *sim* 7750d3 :proportion 0d-9)
-    (run :output-dir (format nil "./output-~A/" agg) :substeps 400 :dt-scale 1d0 :load-steps 10)))
+    (run :output-dir (format nil "./output-imp-~A/" agg) :substeps 200 :dt-scale 0.9d0 :load-steps 10)))
 
 (defun test-agg ()
   (cl-mpm/utils:set-workers 8)
@@ -357,3 +358,23 @@
 ;;    ;;                 )
 ;;    ;;            2)))
 ;;    ))
+
+(defun test-lstps ()
+  (cl-mpm/utils:set-workers 8)
+  (let ((agg t))
+    (flet ((setup ()
+             (setup :mps 3 :refine 1)
+             (setf (cl-mpm::sim-ghost-factor *sim*) nil
+                   (cl-mpm/aggregate::sim-enable-aggregate *sim*) agg
+                   (cl-mpm/dynamic-relaxation::sim-mass-matrix-form *sim*) :P-WAVE)
+             (cl-mpm/setup::set-mass-filter *sim* 7750d3 :proportion 0d-15))))
+
+    (setup)
+    (run :output-dir "./output-dr-1/" :substeps 200 :dt-scale 0.9d0 :load-steps 1)
+    (setup)
+    (run :output-dir "./output-dr-10/" :substeps 200 :dt-scale 0.9d0 :load-steps 10)
+    (setup)
+    (change-class *sim* 'cl-mpm/implicit::mpm-sim-implicit)
+    (run :output-dir "./output-nr-10/" :substeps 1 :dt-scale 0.9d0 :load-steps 10)
+    )
+  )

@@ -2,7 +2,26 @@
   (:use :cl
    :cl-mpm/example
    :cl-mpm/utils))
+
 (in-package :cl-mpm/examples/bounce)
+
+(defclass mpm-sim-bounce (cl-mpm::mpm-sim)
+  ()
+  (:documentation "Bounce simulation with gravity and damping"))
+
+(defclass mpm-sim-bounce-usf (cl-mpm/aggregate::mpm-sim-usf mpm-sim-bounce)
+  ())
+
+(defclass mpm-sim-bounce-usl (cl-mpm::mpm-sim-usl mpm-sim-bounce)
+  ())
+
+(defclass mpm-sim-bounce-musl (cl-mpm::mpm-sim-musl mpm-sim-bounce)
+  ())
+
+(defclass mpm-sim-bounce-implicit-dr (cl-mpm/dynamic-relaxation::mpm-sim-dr-dynamic mpm-sim-bounce)
+  ())
+(defclass mpm-sim-bounce-implicit-dynamic (cl-mpm/dynamic-relaxation::mpm-sim-implict-dynamic mpm-sim-bounce)
+  ())
 
 (defmethod cl-mpm::update-stress-mp (mesh (mp cl-mpm/particle::particle-elastic) dt fbar)
   (cl-mpm::update-stress-kirchoff-dynamic-relaxation mesh mp dt fbar)
@@ -42,7 +61,6 @@
          (mp-scale mps)
          (sim (cl-mpm/setup::make-simple-sim
                (/ 1d0 e-scale)
-               ;; (mapcar (lambda (x) (* x e-scale)) size)
                (list 1 (/ L h))
                ;; :sim-type 'cl-mpm/aggregate:mpm-sim-agg-usf
                :sim-type 'cl-mpm:mpm-sim-usf
@@ -55,10 +73,7 @@
                  :vel-algo :FLIP
                  ))))
          (h (cl-mpm/mesh:mesh-resolution (cl-mpm:sim-mesh sim)))
-         (h-x (/ h 1d0))
-         (h-y (/ h 1d0))
          (density 1d4)
-         (elements (mapcar (lambda (s) (* e-scale (/ s 2))) size))
          (offset (* h 0)))
 
     (declare (double-float h density))
@@ -78,6 +93,7 @@
           'cl-mpm/particle::particle-elastic
           :E E
           :nu 0d0)))
+
       (cl-mpm/setup::set-mass-filter sim density :proportion 1d-9)
 
       (format t "Estimated dt ~F~%" (cl-mpm:sim-dt sim))
@@ -244,6 +260,20 @@
   (with-open-file (stream (merge-pathnames output-dir "./timesteps.csv") :direction :output :if-exists :supersede)
     (format stream "steps,time,ke,se,gpe~%")))
 
+(defmethod cl-mpm/dynamic-relaxation::save-timestep-preamble ((sim mpm-sim-bounce) output-dir)
+  (with-open-file (stream (merge-pathnames output-dir "./timesteps.csv") :direction :output :if-exists :supersede)
+    (format stream "steps,time,ke,se,gpe~%")))
+
+(defmethod cl-mpm/dynamic-relaxation::save-timestep ((sim mpm-sim-bounce) output-dir step type)
+  (when (uiop:file-exists-p (merge-pathnames output-dir "timesteps.csv"))
+    (with-open-file (stream (merge-pathnames "timesteps.csv" output-dir) :direction :output :if-exists :append)
+      (format stream "~D,~f,~f,~f,~f~%"
+              step
+              (cl-mpm::sim-time sim)
+              (compute-energy sim)
+              (compute-strain-energy sim)
+              (compute-gpe-diff sim)))))
+
 (defun save-timestep (sim output-dir step)
   (unless (uiop:file-exists-p (merge-pathnames output-dir "timesteps.csv"))
     (save-timestep-preamble output-dir))
@@ -257,49 +287,49 @@
             (compute-gpe-diff sim))))
 
 
+(defparameter *run-sim* t)
+(defparameter *data-time* (list))
+(defparameter *data-ke* (list))
+(defparameter *data-se* (list))
+(defparameter *data-gpe* (list))
 
 (defun run (&key (output-dir "./output/")
               (dt-scale 1d0)
               (total-time 10d0))
-  (let* (;; (total-time 10d0)
-         (target-time 1d0)
-         ;(dt-scale 0.9d0)
-         (substeps 0))
+  (let* ((target-time 1d0))
     (defparameter *run-sim* t)
     (defparameter *data-time* (list))
     (defparameter *data-ke* (list))
     (defparameter *data-se* (list))
     (defparameter *data-gpe* (list))
 
-    (setf (cl-mpm::sim-dt-scale *sim*) dt-scale)
+    ;; (setf (cl-mpm::sim-dt-scale *sim*) dt-scale)
     (setf (cl-mpm:sim-dt *sim*)
           (* dt-scale (cl-mpm/setup::estimate-elastic-dt *sim*)))
-    (setf substeps (round target-time (cl-mpm:sim-dt *sim*)))
-
-    ;; (setf (cl-mpm::sim-damping-factor *sim*) 0d0)
     (uiop:ensure-all-directories-exist (list output-dir))
     (loop for f in (uiop:directory-files (uiop:merge-pathnames* output-dir)) do (uiop:delete-file-if-exists f))
     (cl-mpm/output::save-simulation-parameters (merge-pathnames "settings.json" output-dir)
                                                *sim*
                                                (list :dt target-time))
-    (format t "Substeps ~D~%" substeps)
     (vgplot:close-all-plots)
-    (let ((initial-energy (compute-energy *sim*)))
+    (let ((initial-energy (compute-energy *sim*))
+          (steps (ceiling total-time (cl-mpm:sim-dt *sim*))))
       (defparameter *initial-energy* initial-energy)
-      (dotimes (total-iter (round total-time (cl-mpm:sim-dt *sim*)))
+      (format t "Steps ~D~%" steps)
+      (dotimes (total-iter steps)
         (progn
           (save-timestep *sim* output-dir total-iter)
           (cl-mpm::update-sim *sim*)
           (push (cl-mpm::sim-time *sim*) *data-time*)
           (push (compute-energy *sim*) *data-ke*)
           (push (compute-strain-energy *sim*) *data-se*)
-          (push (compute-gpe-diff *sim*) *data-gpe*))
+          (push (compute-gpe-diff *sim*) *data-gpe*)
+          (when (= (mod total-iter 100) 0)
+            (cl-mpm/dynamic-relaxation::save-vtks *sim* output-dir total-iter))
+          )
         (swank.live:update-swank))
       (flet ((norm (m) (mapcar (lambda (x) (/ x initial-energy)) m)))
         (vgplot:plot
-         ;; *data-time* (norm *data-ke*) "ke"
-         ;; *data-time* (norm *data-se*) "se"
-         ;; *data-time* (norm *data-gpe*) "gpe"
          *data-time*
          (norm
           (mapcar #'+
@@ -357,6 +387,120 @@
     )
   )
 
+(defun run-rt (&key (output-dir "./output/")
+              (dt-scale 1d0)
+              (total-time 10d0))
+  (let* ((target-time 1d0)
+         (substeps 0))
+    (defparameter *run-sim* t)
+    (defparameter *data-time* (list))
+    (defparameter *data-ke* (list))
+    (defparameter *data-se* (list))
+    (defparameter *data-gpe* (list))
+    (setf (cl-mpm:sim-dt *sim*)
+          (* dt-scale (cl-mpm/setup::estimate-elastic-dt *sim*)))
+    (uiop:ensure-all-directories-exist (list output-dir))
+    (loop for f in (uiop:directory-files (uiop:merge-pathnames* output-dir)) do (uiop:delete-file-if-exists f))
+    (cl-mpm/output::save-simulation-parameters (merge-pathnames "settings.json" output-dir)
+                                               *sim*
+                                               (list :dt target-time))
+    (vgplot:close-all-plots)
+    (let ((initial-energy (compute-energy *sim*))
+          (steps (ceiling total-time (cl-mpm:sim-dt *sim*))))
+      (defparameter *initial-energy* initial-energy)
+      (format t "Steps ~D~%" steps)
+      (cl-mpm/dynamic-relaxation::run-time
+       *sim*
+        :total-time total-time
+        :dt (cl-mpm:sim-dt *sim*)
+        :dt-scale dt-scale
+        :output-dir output-dir
+        :post-iter-step
+        (lambda (sim)
+          (push (cl-mpm::sim-time *sim*) *data-time*)
+          (push (compute-energy *sim*) *data-ke*)
+          (push (compute-strain-energy *sim*) *data-se*)
+          (push (compute-gpe-diff *sim*) *data-gpe*)))
+      (flet ((norm (m) (mapcar (lambda (x) (/ x initial-energy)) m)))
+        (vgplot:plot
+         *data-time*
+         (norm
+          (mapcar #'+
+                  *data-ke*
+                  *data-se*
+                  *data-gpe*))
+         "error"))
+      (format t
+              "Root mean squared error ~E~%"
+              (sqrt
+               (reduce #'+
+                       (mapcar (lambda (x) (* x x))
+                               (mapcar #'+
+                                       *data-ke*
+                                       *data-se*))))))
+
+    )
+  )
+
+(defun run-qs (&key (output-dir "./output/")
+              (dt-scale 1d0)
+              (total-time 10d0))
+  (let* ((target-time 1d0)
+         (substeps 0))
+    (defparameter *run-sim* t)
+    (defparameter *data-time* (list))
+    (defparameter *data-ke* (list))
+    (defparameter *data-se* (list))
+    (defparameter *data-gpe* (list))
+    (setf (cl-mpm:sim-dt *sim*)
+          (* dt-scale (cl-mpm/setup::estimate-elastic-dt *sim*)))
+    (uiop:ensure-all-directories-exist (list output-dir))
+    (loop for f in (uiop:directory-files (uiop:merge-pathnames* output-dir)) do (uiop:delete-file-if-exists f))
+    (cl-mpm/output::save-simulation-parameters (merge-pathnames "settings.json" output-dir)
+                                               *sim*
+                                               (list :dt target-time))
+    (vgplot:close-all-plots)
+    (let ((initial-energy (compute-energy *sim*))
+          (steps (ceiling total-time (cl-mpm:sim-dt *sim*))))
+      (defparameter *initial-energy* initial-energy)
+      (format t "Steps ~D~%" steps)
+      (cl-mpm/dynamic-relaxation::run-quasi-time
+       *sim*
+        :total-time total-time
+        :dt (cl-mpm:sim-dt *sim*)
+        :dt-scale 0.9d0
+        :output-dir output-dir
+        :initial-quasi-static nil
+        :max-adaptive-steps 0
+        :min-adaptive-steps 0
+        :conv-crit 1d-9
+        :post-load-step
+        (lambda (sim)
+          (push (cl-mpm::sim-time *sim*) *data-time*)
+          (push (compute-energy *sim*) *data-ke*)
+          (push (compute-strain-energy *sim*) *data-se*)
+          (push (compute-gpe-diff *sim*) *data-gpe*)))
+      (flet ((norm (m) (mapcar (lambda (x) (/ x initial-energy)) m)))
+        (vgplot:plot
+         *data-time*
+         (norm
+          (mapcar #'+
+                  *data-ke*
+                  *data-se*
+                  *data-gpe*))
+         "error"))
+      (format t
+              "Root mean squared error ~E~%"
+              (sqrt
+               (reduce #'+
+                       (mapcar (lambda (x) (* x x))
+                               (mapcar #'+
+                                       *data-ke*
+                                       *data-se*))))))
+
+    )
+  )
+
 (defun test ()
   (setup :mps 4)
   (run :dt-scale 0.5d0
@@ -375,17 +519,23 @@
                (format stream "~E, ~E~%" (float time 0e0) (float energy 0e0))))))
 
 (defun test-range ()
+  (cl-mpm/utils:set-workers 16)
   (let* ((classes (list
-                   'cl-mpm/aggregate::mpm-sim-usf
-                   'cl-mpm::mpm-sim-usl
-                   'cl-mpm::mpm-sim-musl
+                   ;; 'cl-mpm/aggregate::mpm-sim-usf
+                   ;; 'cl-mpm::mpm-sim-usl
+                   ;; 'cl-mpm::mpm-sim-musl
                    ;; 'cl-mpm/dynamic-relaxation::mpm-sim-implict-dynamic
+                   ;; 'mpm-sim-bounce-usf
+                   ;; 'mpm-sim-bounce-usl
+                   ;; 'mpm-sim-bounce-musl
+                   ;; 'mpm-sim-bounce-implicit-dr
+                   'mpm-sim-bounce-implicit-dynamic
                    ))
          (names (list
-                 "USF"
-                 "USL"
-                 "MUSL"
-                 ;; "IMPLICIT"
+                 ;; "USF"
+                 ;; "USL"
+                 ;; "MUSL"
+                 "IMPLICIT"
                  )))
     (loop for c in classes
           for n in names
@@ -393,12 +543,21 @@
              (progn
                (let ((output-dir (format nil "output-~A/" n)))
                  ;; (setup-beam :refine 0.5 :mps 2)
-                 (setup :refine 1 :mps 4)
+                 (setup :refine 2 :mps 2)
                  ;; (setf (cl-mpm::sim-damping-factor *sim*) (* 0.01d0 (cl-mpm/setup:estimate-critical-damping *sim*)))
                  (change-class *sim* c)
+                 ;; (setf (cl-mpm/dynamic-relaxation::sim-convergence-critera *sim*) 1d-6)
+                 ;; (setf (cl-mpm/dynamic-relaxation::sim-sub *sim*) 1d-9)
+
                  (run :output-dir output-dir
-                      :dt-scale 0.1d0
-                      :total-time 10d0)
+                         :dt-scale 2d0
+                         :total-time 10d0)
+                 ;; (run-rt :output-dir output-dir
+                 ;;         :dt-scale 0.1d0
+                 ;;         :total-time 10d0)
+                 ;; (run-qs :output-dir output-dir
+                 ;;         :dt-scale 5d0
+                 ;;         :total-time 10d0)
                  (make-csv "./energy-data/" (format nil "energy-~A.csv" n)))))
     (make-combined-data-file "./energy-data/")))
 

@@ -1510,7 +1510,7 @@
                            damping
                            rho
                            ;;Surface-like term
-                           (the double-float (sqrt (max 0d0 boundary-scalar)))
+                           (the double-float (max 0d0 boundary-scalar))
                            ))))))))))))
       )))
 

@@ -21,8 +21,8 @@
 
 (defmethod cl-mpm::update-particle (mesh (mp cl-mpm/particle::particle-elastic) dt)
   (cl-mpm::update-particle-kirchoff mesh mp dt)
-  ;; (cl-mpm::update-domain-polar-2d mesh mp dt)
-  (cl-mpm::update-domain-max-corner-2d mesh mp dt)
+  (cl-mpm::update-domain-polar mesh mp dt)
+  ;; (cl-mpm::update-domain-max-corner-2d mesh mp dt)
   ;; (cl-mpm::co-domain-corner-2d mesh mp dt)
   ;; (cl-mpm::update-domain-midpoint mesh mp dt)
   ;; (cl-mpm::scale-domain-size mesh mp)
@@ -87,6 +87,9 @@
                (/ 1d0 e-scale)
                (mapcar (lambda (x) (* x e-scale)) size)
                :sim-type 'cl-mpm::mpm-sim-usf
+               :args-list (list
+                           :mp-removal-size nil
+                           )
                ))
          (h (cl-mpm/mesh:mesh-resolution (cl-mpm:sim-mesh sim)))
          (h-x (/ h 1d0))
@@ -118,7 +121,7 @@
       (setf (cl-mpm:sim-allow-mp-split sim) nil)
       (setf (cl-mpm::sim-enable-damage sim) nil)
       (setf (cl-mpm::sim-mass-filter sim) 0d0)
-      (setf (cl-mpm::sim-allow-mp-damage-removal sim) t)
+      (setf (cl-mpm::sim-allow-mp-damage-removal sim) nil)
       (setf (cl-mpm::sim-mp-removal-size sim) nil)
       ;; (setf (cl-mpm::sim-mp-removal-size sim) nil)
       ;; (setf (cl-mpm::sim-mp-damage-removal-instant sim) t)
@@ -161,7 +164,7 @@
                    (cl-mpm/bc::make-bc-constant-velocity
                     pos
                     (list (+ (cl-mpm/utils:varef vel 0)
-                             (* 0.010d0 (cl-mpm/utils:varef dist 0))
+                             (* 1d0 (cl-mpm/utils:varef dist 0))
                              )
                           (cl-mpm/utils:varef vel 1)
                           0d0)
@@ -229,8 +232,8 @@
       (setf (cl-mpm:sim-allow-mp-split sim) nil)
       (setf (cl-mpm::sim-enable-damage sim) nil)
       (setf (cl-mpm::sim-mass-filter sim) 0d0)
-      (setf (cl-mpm::sim-allow-mp-damage-removal sim) t)
-      (setf (cl-mpm::sim-mp-damage-removal-instant sim) t)
+      (setf (cl-mpm::sim-allow-mp-damage-removal sim) nil)
+      (setf (cl-mpm::sim-mp-damage-removal-instant sim) nil)
       ;; (let ((ms 1d0))
       ;;   (setf (cl-mpm::sim-mass-scale sim) ms)
       ;;   (setf (cl-mpm:sim-damping-factor sim) (* 1d-2 density ms)))
@@ -258,6 +261,7 @@
                (mapcar (lambda (x) (* x e-scale)) size)
                :sim-type 'cl-mpm::mpm-sim-usf
                ;; 'cl-mpm/damage::mpm-sim-damage
+               :args-list (list :mp-removal-size nil)
                ))
          (h (cl-mpm/mesh:mesh-resolution (cl-mpm:sim-mesh sim)))
          (h-x (/ h 1d0))
@@ -414,7 +418,9 @@
                  (cl-mpm/fastmaths:fast-scale! vel 0.1d0)
                  (cl-mpm/bc::make-bc-constant-velocity
                   pos
-                  (list (cl-mpm/utils:varef vel 0)
+                  (list (+ (cl-mpm/utils:varef vel 0)
+                           (* 0.025d0 (cl-mpm/utils:varef dist 0))
+                           )
                         (cl-mpm/utils:varef vel 1)
                         0d0)))))))))
 
@@ -468,7 +474,7 @@
 
 (defun test ()
   (cl-mpm/utils:set-workers 8)
-  (setup-rotate :mps-x 4 :mps-y 2)
+  (setup-rotate :mps-x 3 :mps-y 6)
   ;; (setup-rotate)
   (run))
 
@@ -479,7 +485,7 @@
   (defparameter *data-volume* (list))
   (defparameter *data-domain-volume* (list))
   (defparameter *data-raster-volume* (list))
-  (let* ((target-time 0.5d0)
+  (let* ((target-time 0.25d0)
          (dt (cl-mpm:sim-dt *sim*))
          (substeps (floor target-time dt))
          (dt-scale 1d0)
@@ -501,7 +507,7 @@
                      (time
                       (dotimes (i substeps)
                         (cl-mpm::update-sim *sim*)
-                        (cl-mpm::split-mps-eigenvalue *sim*)
+                        ;; (cl-mpm::split-mps-eigenvalue *sim*)
 
                         (setf *t* (+ *t* (cl-mpm::sim-dt *sim*)))))
 

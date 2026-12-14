@@ -74,7 +74,7 @@ def plot_tri(offset,size):
     # plt.plot(x,y)
 
 #plot_tri([1,-3],[1,1])
-plot_tri([0.5,-2.5],[1,1])
+plot_tri([0.5,-2.3],[1,1])
 
 plt.xlabel("1/h")
 plt.ylabel("normalised error")

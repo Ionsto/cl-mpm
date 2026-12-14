@@ -26,7 +26,7 @@
 (defparameter *pd-oversize* 1d-6)
 (defparameter *ductility* 10d0)
 (defparameter *tensile-strength* 0.1d6)
-(defparameter *biot-coefficent* 1d0)
+(defparameter *biot-coefficent* 0.9d0)
 (defparameter *alpha* 0.3d0)
 
 ;; (defparameter *alpha* 0.4d0)
@@ -318,7 +318,8 @@
                 (* (- 1d0 alpha) start-height))))
          :k-x 1d0
          :k-z 1d0
-         :index 0))
+         :index 0
+         :force-3d t))
       (when elastic-static
         (cl-mpm/setup::initialise-stress-self-weight-vardatum
          *sim*
@@ -642,15 +643,17 @@
   (let ((output-dir "./output/"))
     (ensure-directories-exist output-dir)
     (loop for f in (uiop:directory-files (uiop:merge-pathnames* output-dir)) do (uiop:delete-file-if-exists f))
-    (dolist (initial-stress (list :CRYO-STATIC
-                                  :ELASTIC-STATIC
-                                  :NIL))
+    (dolist (initial-stress (list
+                             ;:CRYO-STATIC
+                             ;:ELASTIC-STATIC
+                             :NONE
+                                  ))
       (dolist (stick (list t nil))
         (let* ((mps 3)
                (output-dir (format nil "./output-stress_~A_stick_~A/" initial-stress stick))
-               (H 300d0)
+               (H 400d0)
                (ice-aspect 4d0)
-               (floatation-ratio 0.7d0))
+               (floatation-ratio 0.8d0))
           (defparameter *alpha* 0d0)
           (defparameter *length-scaler* 1d0)
           (format t "Running ~A~%" output-dir)
@@ -675,7 +678,7 @@
           ;; (setf (cl-mpm/dynamic-relaxation::dt-loadstep *sim* 0d0))
           (cl-mpm/dynamic-relaxation::run-load-control
            *sim*
-           :crit 1d-3
+           :crit 1d-6
            :output-dir output-dir
            :load-steps 2
            :loading-function (lambda (p))
@@ -794,8 +797,8 @@
   (cl-mpm/utils::set-workers 16)
   (vgplot:close-all-plots)
   (dolist (initial-stress (list
-                           ;; :CRYO-STATIC
-                           :ELASTIC-STATIC
+                           :CRYO-STATIC
+                           ;; :ELASTIC-STATIC
                            ;; :NIL
                            ))
     (dolist (friction (list 0.5d0))
@@ -805,7 +808,7 @@
              (output-dir (format nil "./output-~A/" name))
              (H 400d0)
              (ice-aspect 4d0)
-             (floatation-ratio 0.90d0))
+             (floatation-ratio 0.8d0))
         (defparameter *length-scaler* 1d0)
         (format t "Running ~A~%" output-dir)
         (setup
@@ -843,9 +846,9 @@
              s3)))
         (cl-mpm/dynamic-relaxation::run-load-control
          *sim*
-         :crit 1d-3
+         :crit 1d-6
          :output-dir output-dir
-         :load-steps 1
+         :load-steps 2
          :loading-function (lambda (p))
          :enable-damage nil
          :enable-plastic nil
@@ -869,7 +872,7 @@
         (vgplot:print-plot (merge-pathnames (format nil "frame_~A.png" name)) :terminal "png size 1920,1080")
 
         (dolist (angle (list 40d0 30d0 20d0))
-          (dolist (alpha (list 0d0 0.25d0 0.5d0 0.75d0 1d0))
+          (dolist (alpha (list 0d0 1d0))
             (defparameter *angle* angle)
             (defparameter *alpha* alpha)
             (let* ((name (format nil "stress_~A_angle_~F_friction_~F_alpha_~F" initial-stress angle friction alpha))

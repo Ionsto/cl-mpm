@@ -5,14 +5,14 @@
   )
 (in-package :cl-mpm/examples/dr/collapse-mass-matrix)
 
-;; (setf cl-mpm/settings:*optimise-setting* cl-mpm/settings::*optimise-speed*)
-;; (sb-ext:restrict-compiler-policy 'speed  3 3)
-;; (sb-ext:restrict-compiler-policy 'debug  0 0)
-;; (sb-ext:restrict-compiler-policy 'safety 0 0)
-(sb-ext:restrict-compiler-policy 'speed  0 0)
-(sb-ext:restrict-compiler-policy 'debug  3 3)
-(sb-ext:restrict-compiler-policy 'safety 3 3)
-(setf cl-mpm/settings:*optimise-setting* cl-mpm/settings::*optimise-debug*)
+(setf cl-mpm/settings:*optimise-setting* cl-mpm/settings::*optimise-speed*)
+(sb-ext:restrict-compiler-policy 'speed  3 3)
+(sb-ext:restrict-compiler-policy 'debug  0 0)
+(sb-ext:restrict-compiler-policy 'safety 0 0)
+;; (sb-ext:restrict-compiler-policy 'speed  0 0)
+;; (sb-ext:restrict-compiler-policy 'debug  3 3)
+;; (sb-ext:restrict-compiler-policy 'safety 3 3)
+;; (setf cl-mpm/settings:*optimise-setting* cl-mpm/settings::*optimise-debug*)
 
 
 ;;Can be :K-0 :K-UPDATED :P-ELASTIC P-PLASTIC-SCALAR P-PLASTIC-TANGENT
@@ -72,20 +72,16 @@
            (when (> inc 0d0)
              (setf p-mod (cl-mpm/utils::calculate-bulk-modulus e nu))))
           (:P-PLASTIC-TANGENT
-           (let ((p-mod-elastic (* 1d-9 (cl-mpm/particle::compute-p-modulus mp))))
-             (setf p-mod p-mod-elastic)
-             (loop for d from 0 below 2
-                   do (let ((probe-vec (cl-mpm/utils::voigt-zeros)))
-                        (setf (varef probe-vec d) 1d0)
-                        (setf
-                         p-mod
-                         (max
-                          p-mod
-                          (cl-mpm/fastmaths:dot
-                           probe-vec
-                           (cl-mpm/fastmaths::fast-@-tensor-voigt dep probe-vec)))))))))
-        )
-      )
+           (setf p-mod (cl-mpm/particle::p-wave-from-tangent mp dep))
+           ;; (let ((p-mod-elastic (* 1d-9 (cl-mpm/particle::compute-p-modulus mp))))
+           ;;   (setf p-mod p-mod-elastic)
+           ;;   (loop for d from 0 below 2
+           ;;         do (setf
+           ;;             p-mod
+           ;;             (max
+           ;;              p-mod
+           ;;              (cl-mpm/utils::mtref dep d d)))))
+           ))))
     stress))
 
 (defmethod cl-mpm/dynamic-relaxation::pre-step :before ((sim mpm-sim-test))
@@ -93,6 +89,7 @@
 
 
 (defmethod cl-mpm/dynamic-relaxation::update-node-fictious-mass ((sim mpm-sim-test))
+  ;; (pprint "Hello")
   (case *mass-matrix*
     (:K-0
      ;;Do nothing on inner solve
@@ -103,20 +100,18 @@
     (:K-UPDATED
      ;;Do nothing
      (cl-mpm/dynamic-relaxation::implicit-assemble-stiffness sim)
-     (cl-mpm/aggregate::update-mass-matrix sim)
-     )
+     (cl-mpm/aggregate::update-mass-matrix sim))
     ;; (:P-PLASTIC-SCALAR
     ;;  ;;Do nothing
     ;;  (cl-mpm/dynamic-relaxation::map-stiffness-quasi-static sim)
-    ;;  (cl-mpm/aggregate::update-mass-matrix sim)
-    ;;  )
+    ;;  (cl-mpm/aggregate::update-mass-matrix sim))
     ;; (:P-PLASTIC-TANGENT
     ;;  ;;Do nothing
-    ;;  ;; (pprint "elasto plastic")
     ;;  (cl-mpm/dynamic-relaxation::map-stiffness-quasi-static sim)
     ;;  (cl-mpm/aggregate::update-mass-matrix sim))
     (t
      ;;Do nothing
+     ;; (cl-mpm/dynamic-relaxation::map-stiffness-original-quasi-static sim)
      (cl-mpm/dynamic-relaxation::map-stiffness-quasi-static sim)
      (cl-mpm/aggregate::update-mass-matrix sim)
      ))
@@ -124,7 +119,7 @@
 
 (defmethod cl-mpm::update-particle (mesh (mp particle-vm-adjusted-pwaves) dt)
   (cl-mpm::update-particle-kirchoff mesh mp dt)
-  (cl-mpm::update-domain-stretch mesh mp dt))
+  (cl-mpm::update-domain-deformation mesh mp dt))
 
 (defun setup (&key (refine 1) (mps 2))
   (defparameter *sim* nil)
@@ -182,17 +177,19 @@
 
 (defun run (&key (output-dir "./output/")
               (damping-scale (sqrt 2d0))
-              (dt-scale 1d0)
+              (dt-scale 0.9d0)
+              (substeps 10)
               )
   (let* ((lstps 10))
     (assert (member *mass-matrix* *mass-matrix-types*))
     (cl-mpm/dynamic-relaxation::run-load-control
      *sim*
      :output-dir output-dir
-     :plotter (lambda (sim) (plot-domain))
+     :plotter (lambda (sim) ;(plot-domain)
+                )
      :load-steps lstps
      :damping damping-scale
-     :substeps 20
+     :substeps substeps
      :conv-steps 1000
      :criteria 1d-9
      :save-vtk-dr nil
@@ -208,28 +205,36 @@
 (defun full-test ()
   (cl-mpm/utils:set-workers 8)
   (dolist (mm (list
-               ;; :P-ELASTIC
-               :P-PLASTIC-SCALAR
                :K-0
                :K-UPDATED
+               ;; :P-ELASTIC
                ;; :P-PLASTIC-TANGENT
+               ;; :P-PLASTIC-SCALAR
                ))
     (format t "Testing ~A~%" *mass-matrix*)
-    (setup :refine 1d0 :mps 3)
+    (setup :refine 1d0 :mps 6)
     (setf *mass-matrix* mm)
     ;; (ignore-errors)
-    (run :output-dir (format nil "./output-~a/" mm))))
+    (run
+     :output-dir (format nil "./output-~a/" mm)
+     :dt-scale 0.9d0
+     ;; :substeps 10
+     )))
 
 (defun damping-test ()
   (cl-mpm/utils:set-workers 8)
   (dolist (mm (list
-               ;; :VISC
+               :VISC
                ;; :VISC-ADJUST-0.8
                :VISC-UNDER-0.8
                ;; :VISC-OVER
-               ;; :KINETIC
+               :KINETIC
                ))
-    (setf *mass-matrix* :P-PLASTIC-TANGENT)
+    (setf *mass-matrix*
+          ;; :P-PLASTIC-TANGENT
+          ;; :K-0
+          :K-UPDATED
+          )
     ;; (format t "Testing ~A~%" *mass-matrix*)
     (setup :refine 1d0 :mps 6)
     (let ((damping-scale 0d0)
@@ -245,7 +250,9 @@
         ;; (:VISC-OVER
         ;;  (setf damping-scale (sqrt 4d0)))
         (:KINETIC
-         (setf dt-scale 0.5d0)
+         ;; (setf dt-scale (* 0.9d0 .5d0))
+         (setf dt-scale (* 1d0 .5d0))
+         (setf damping-scale 0d0)
          (setf (cl-mpm/dynamic-relaxation::sim-kinetic-damping *sim*) t)))
       ;; (ignore-errors)
       (run :output-dir (format nil "./output-~a/" mm)

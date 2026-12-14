@@ -61,7 +61,7 @@
     (setf *run-sim* t)
     (cl-mpm:add-bcs-force-list
      *sim*
-     (cl-mpm/erosion::make-bc-erode *sim* :rate 100d0))))
+     (cl-mpm/erosion::make-bc-erode-surface *sim* :rate 100d0))))
 
 
 (defun run (&key (output-dir "./output/"))
@@ -85,8 +85,8 @@
 
 (defun conv-test ()
   (cl-mpm/utils:set-workers 8)
-  (dolist (refine (list 1 2))
-    (dolist (mps (list 2 4))
+  (dolist (refine (list 1 2 4))
+    (dolist (mps (list 2 ))
       (setup :refine refine :mps mps)
       (run :output-dir (format nil "./output-~D-~D/" refine mps)))))
 

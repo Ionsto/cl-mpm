@@ -92,13 +92,14 @@
               (cl-mpm/utils::bpdotimes
                (i (length active-nodes))
                (let ((n (aref active-nodes i)))
-                 (dotimes (ndi nd)
-                   (setf (cl-mpm/mesh::node-mass n)
-                         (max
-                          (cl-mpm/mesh::node-mass n)
-                          (* mass-scale
-                             0.25d0
-                             (cl-mpm/utils:varef sum (+ ndi (* nd i))))))))))))))))
+                 (let ((na (cl-mpm/mesh::node-stiffness-fd n)))
+                   (dotimes (ndi nd)
+                     (setf (cl-mpm/mesh::node-mass n)
+                           (max
+                            (cl-mpm/mesh::node-mass n)
+                            (* mass-scale
+                               0.25d0
+                               (cl-mpm/utils:varef sum (+ ndi (* nd na)))))))))))))))))
 
 (cl-mpm/utils::with-arb-pool
     (defun implicit-approx-assemble-stiffness (sim)

@@ -1,14 +1,14 @@
-(defpackage :cl/mpm/examples/collapse
+(defpackage :cl-mpm/examples/collapse
   (:use :cl))
 
-;; (sb-ext:restrict-compiler-policy 'speed  0 0)
-;; (sb-ext:restrict-compiler-policy 'debug  3 3)
-;; (sb-ext:restrict-compiler-policy 'safety 3 3)
-;; (setf cl-mpm/settings:*optimise-setting* cl-mpm/settings::*optimise-debug*)
-(setf cl-mpm/settings:*optimise-setting* cl-mpm/settings::*optimise-speed*)
-(sb-ext:restrict-compiler-policy 'speed  3 3)
-(sb-ext:restrict-compiler-policy 'debug  0 0)
-(sb-ext:restrict-compiler-policy 'safety 0 0)
+(sb-ext:restrict-compiler-policy 'speed  0 0)
+(sb-ext:restrict-compiler-policy 'debug  3 3)
+(sb-ext:restrict-compiler-policy 'safety 3 3)
+(setf cl-mpm/settings:*optimise-setting* cl-mpm/settings::*optimise-debug*)
+;; (setf cl-mpm/settings:*optimise-setting* cl-mpm/settings::*optimise-speed*)
+;; (sb-ext:restrict-compiler-policy 'speed  3 3)
+;; (sb-ext:restrict-compiler-policy 'debug  0 0)
+;; (sb-ext:restrict-compiler-policy 'safety 0 0)
 ;; (setf *block-compile-default* t)
 ;(sb-int:set-floating-point-modes :traps '(:overflow :invalid :inexact :divide-by-zero :underflow))
 ;; (sb-int:set-floating-point-modes :traps '(:overflow :divide-by-zero :underflow))
@@ -38,7 +38,7 @@
   (cl-mpm/plotter:simple-plot
    *sim*
    :plot :deformed
-   :trial nil
+   :trial t
    ;; :colour-func #'cl-mpm/particle::mp-index
    :colour-func (lambda (mp) (cl-mpm/utils:get-stress (cl-mpm/particle::mp-stress mp) :xy))
    ))
@@ -67,15 +67,15 @@
                 (list
                  :split-factor (* (sqrt 2) (/ 1d0 mp-scale))
                  :enable-fbar nil
-                 :enable-aggregate nil
+                 :enable-aggregate t
                  :ghost-factor nil;(* E 1d-0)
                  ;; :ghost-factor (* density 1d-6)
+                 :mass-matrix :P-WAVE
                  :mass-update-count 1
                  :damping-update-count 1
                  :max-split-depth 6
-                 :enable-split t
-                 :gravity -10d0
-                 )
+                 :enable-split nil
+                 :gravity -10d0)
                 (when multigrid-enabled
                   (list :refinement multigrid-refinement))
                 )))
@@ -83,7 +83,8 @@
          (h-x (/ h 1d0))
          (h-y (/ h 1d0))
          (elements (mapcar (lambda (s) (* e-scale (/ s 2))) size))
-         (offset (* h 0)))
+         (offset 0d0;; (* (first block-size) 2)
+                 ))
     (declare (double-float h density))
     (progn
       (let* ((angle 40d0))
@@ -97,8 +98,15 @@
           (mapcar (lambda (e) (* (/ e h) mp-scale)) block-size)
           density
           ;; 'cl-mpm/particle::particle-elastic
+          ;; :E 1d5
+          ;; :nu 0.4d0
+
+          ;; 'cl-mpm/particle::particle-mc
           ;; :E E
-          ;; :nu 0d0
+          ;; :nu 0.3d0
+          ;; :phi (cl-mpm/utils:deg-to-rad 30d0)
+          ;; :psi (cl-mpm/utils:deg-to-rad 10d0)
+          ;; :c 10d3
           'cl-mpm/particle::particle-vm-implicit
           :E E
           :nu 0.3d0
@@ -187,7 +195,7 @@
                 (multigrid-refine 0))
   (defparameter *sim* nil)
   (let ((mps-per-dim mps))
-    (setf *sim* (setup-test-column '(32 16) '(8 8) sim-type refine mps-per-dim multigrid-refine))
+    (setf *sim* (setup-test-column '(16 16) '(8 8) sim-type refine mps-per-dim multigrid-refine))
     ;; (setf *sim* (setup-test-column '(16) '(8) sim-type refine mps-per-dim multigrid-refine))
     ;; (setf *sim* (setup-test-column '(8 8) '(8 8) sim-type refine mps-per-dim multigrid-refine))
     ;; (setf *sim* (setup-test-column '(32 32 16) '(8 8 8) sim-type refine mps-per-dim multigrid-refine))
@@ -314,24 +322,71 @@
   )
 
 (defun test-real-time ()
+  (cl-mpm/utils::set-workers 16)
+  (dolist (refine (list 1 2 4))
+    (setup :mps 3 :refine refine)
+    (let ((output-dir (format nil "./output-~F/" refine)))
+      (vgplot:close-all-plots)
+      (change-class *sim* 'cl-mpm/aggregate::mpm-sim-agg-usf)
+      ;; (change-class *sim* 'cl-mpm/aggregate::mpm-sim-usf)
+      ;; (change-class *sim* 'cl-mpm/aggregate::mpm-sim-musl)
+      ;; (change-class *sim* 'cl-mpm/dynamic-relaxation::mpm-sim-implict-dynamic)
+      ;; (change-class *sim* 'cl-mpm/dynamic-relaxation::mpm-sim-implict-dynamic)
+      (setf (cl-mpm/aggregate::sim-enable-aggregate *sim*) t)
+      ;; (setf (cl-mpm::sim-ghost-factor *sim*) nil)
+
+      (setf (cl-mpm::sim-velocity-algorithm *sim*) :TFLIP)
+      (cl-mpm/setup::set-mass-filter *sim* *density* :proportion 0d-15)
+      ;; (cl-mpm:update-sim *sim*)
+      (loop for f in (uiop:directory-files (uiop:merge-pathnames* "./outframes/")) do (uiop:delete-file-if-exists f))
+      ;; (cl-mpm:update-sim *sim*)
+      ;; (break)
+      (let ((dt (list ))
+            (dr (list ))
+            )
+        (let ((step 0))
+          (cl-mpm/dynamic-relaxation::run-time
+           *sim*
+           :output-dir output-dir
+           :plotter (lambda (sim)
+                      ;; (format t "Agg cfl ~E~%" (cl-mpm/aggregate::estimate-aggregated-cfl *sim*))
+                      ;; (plot *sim*)
+                      ;; (vgplot:print-plot (merge-pathnames (format nil "outframes/frame_~5,'0d.png" step)) :terminal "png size 1920,1080")
+                      (push step dt)
+                      (push
+                       ;; (max 1d-15 (cl-mpm/dynamic-relaxation::estimate-static-oobf-aggregated *sim*))
+                       (cl-mpm::sim-stats-oobf *sim*)
+                       dr)
+                      ;; (push (cl-mpm/dynamic-relaxation::estimate-static-oobf *sim*) dr)
+                      (vgplot:semilogy dt dr)
+                      (incf step))
+           :total-time 50d0
+           ;; :damping 5d-2
+           :damping 1d-1
+           :dt 0.5d0;
+           :initial-quasi-static nil
+           :elastic-solver 'cl-mpm/dynamic-relaxation::mpm-sim-quasi-static
+           :dt-scale 0.5d0))))))
+
+(defun test-qs ()
+  (cl-mpm/utils::set-workers 16)
   (setup :mps 3 :refine 1)
   (let ((output-dir (format nil "./output/")))
     (vgplot:close-all-plots)
     ;; (change-class *sim* 'cl-mpm/aggregate::mpm-sim-agg-usf)
-    (change-class *sim* 'cl-mpm/aggregate::mpm-sim-agg-usf)
+    ;; (change-class *sim* 'cl-mpm/aggregate::mpm-sim-agg-usf)
     ;; (change-class *sim* 'cl-mpm/aggregate::mpm-sim-musl)
+    (change-class *sim* 'cl-mpm/dynamic-relaxation::mpm-sim-dr-dynamic)
     ;; (change-class *sim* 'cl-mpm/dynamic-relaxation::mpm-sim-implict-dynamic)
+    ;; (cl-mpm/output::add-node-output *sim* :VECTOR "vel-true" #'cl-mpm/mesh::node-true-velocity)
     (setf (cl-mpm/aggregate::sim-enable-aggregate *sim*) t)
-    ;(setf (cl-mpm::sim-velocity-algorithm *sim*) :TFLIP)
-    ;; (setf (cl-mpm::sim-velocity-algorithm *sim*) :TBLEND)
-    ;; (setf (cl-mpm::sim-ghost-factor *sim*) (* 1d3 1d-6))
-    ;; (setf (cl-mpm::sim-velocity-algorithm *sim*) :PIC)
-    (setf (cl-mpm::sim-velocity-algorithm *sim*) :BLEND)
-    (cl-mpm/setup::set-mass-filter *sim* *density* :proportion 1d-9)
-    (cl-mpm:update-sim *sim*)
+
+    (setf (cl-mpm::sim-velocity-algorithm *sim*) :TBLEND)
+    (cl-mpm/setup::set-mass-filter *sim* *density* :proportion 1d-15)
+    ;; (setf (cl-mpm::sim-gravity *sim*) -10d0)
     (loop for f in (uiop:directory-files (uiop:merge-pathnames* "./outframes/")) do (uiop:delete-file-if-exists f))
     (let ((step 0))
-      (cl-mpm/dynamic-relaxation::run-time
+      (cl-mpm/dynamic-relaxation::run-quasi-time
        *sim*
        :output-dir output-dir
        :plotter (lambda (sim)
@@ -339,10 +394,20 @@
                   (vgplot:print-plot (merge-pathnames (format nil "outframes/frame_~5,'0d.png" step)) :terminal "png size 1920,1080")
                   (incf step))
        :total-time 100d0
-       :damping 0.01d0
-       :dt 0.5d0
+       :damping (sqrt 2d0)
+       :dt (* 1d0 (cl-mpm/setup::estimate-elastic-dt *sim*))
+       :dt-scale 0.9d0
+       :conv-criteria 1d-3
+       :initial-quasi-static t
+       ;; :dt-scale 0.5d0
+       :min-adaptive-steps 0
+       :max-adaptive-steps 0
+       :adaption-constant 2
+       :max-plastic-inc nil
+       :enable-plastic t
        :initial-quasi-static nil
-       :dt-scale 0.9d0))))
+       ))))
+
 
 (defun test-dt ()
   (dolist (r (list 1.5d0 1d0 0.5d0 0.25d0))
@@ -472,75 +537,47 @@
     (setf (cl-mpm/aggregate::sim-enable-aggregate *sim*) t
           (cl-mpm::sim-ghost-factor *sim*) nil
           (cl-mpm::sim-enable-fbar *sim*) nil)
-    ;; (if agg
-    ;;     (setf (cl-mpm/aggregate::sim-enable-aggregate *sim*) t
-    ;;           (cl-mpm::sim-ghost-factor *sim*) nil
-    ;;           (cl-mpm::sim-enable-fbar *sim*) nil)
-    ;;     (setf (cl-mpm/aggregate::sim-enable-aggregate *sim*) nil
-    ;;           (cl-mpm::sim-ghost-factor *sim*) (* 1d6 1d-2)
-    ;;           (cl-mpm::sim-enable-fbar *sim*) nil))
-    
-    ;; (cl-mpm:update-sim *sim*)
-    ;; (let ((mesh (cl-mpm:sim-mesh *sim*))
-    ;;       (mp (aref (cl-mpm:sim-mps *sim*) 0)))
-    ;;   ;; (time-form 1000
-    ;;   ;;            ;; (cl-mpm::update-)
-    ;;   ;;            ;; (cl-mpm::iterate-over-neighbours-cached
-    ;;   ;;            ;;  mesh
-    ;;   ;;            ;;  mp
-    ;;   ;;            ;;  (lambda (node svp grads fsvp fgrads)
-    ;;   ;;            ;;    )
-    ;;   ;;            ;;  )
-    ;;   ;;            )
-    ;;   ;; (time
-    ;;   ;;   (dotimes (i 1000000000)
-    ;;   ;;     (cl-mpm::iterate-over-neighbours-cached
-    ;;   ;;      mesh
-    ;;   ;;      mp
-    ;;   ;;      (lambda (node svp grads fsvp fgrads))
-    ;;   ;;      )
-    ;;   ;;     ;; (cl-mpm::calculate-strain-rate-disp (cl-mpm::sim-mesh *sim*)
-    ;;   ;;     ;;                                     (aref (cl-mpm:sim-mps *sim*) 0)
-    ;;   ;;     ;;                                     1d0)
-    ;;   ;;     )
-    ;;   ;;   ;; (cl-mpm:update-sim *sim*)
-    ;;   ;;   )
-    ;;   )
     (setf (cl-mpm::sim-gravity *sim*) -10d0)
+    (cl-mpm/output:add-node-output
+     *sim*
+     :SCALAR
+     "volume-ratio"
+     (lambda (mp) (/
+                   (cl-mpm/mesh::node-volume mp)
+                   (cl-mpm/mesh::node-volume-true mp))))
     (time
      (cl-mpm/dynamic-relaxation::run-load-control
       *sim*
-      :output-dir (format nil "./output/")
+      :output-dir (format nil "./output-test/")
       :plotter #'plot
-      :load-steps 20
+      :load-steps 1
       :damping (sqrt 2d0)
       :substeps 50
       :criteria 1d-9
       :save-vtk-dr t
       :save-vtk-loadstep t
-      :dt-scale 1d0))
-    ))
+      :dt-scale 1d0))))
 
 (defun test-load-control-agg ()
-  (dolist (agg (list nil))
-    (dolist (r (list 2 3 4))
-      (setup :mps 2 :refine r :multigrid-refine 0)
-      (cl-mpm/setup::set-mass-filter *sim* *density* :proportion 1d-15)
-      (when agg
-        (setf (cl-mpm/aggregate::sim-enable-aggregate *sim*) t
-              (cl-mpm::sim-ghost-factor *sim*) nil))
-      (setf (cl-mpm::sim-gravity *sim*) -1d0)
-      (cl-mpm/dynamic-relaxation::run-load-control
-       *sim*
-       :output-dir (format nil "./output-agg-~a-~d/" agg r)
-       :plotter #'plot
-       :load-steps 3
-       :damping 1d0;(sqrt 2)
-       :substeps 10
-       :criteria 1d-3
-       :save-vtk-dr t
-       :save-vtk-loadstep t
-       :dt-scale 2d0))))
+  (cl-mpm/utils:set-workers 16)
+  (dolist (r (list 1))
+    (setup :mps 6 :refine r :multigrid-refine 0)
+    (cl-mpm/setup::set-mass-filter *sim* *density* :proportion 1d-15)
+    ;; (when agg)
+    (setf (cl-mpm/aggregate::sim-enable-aggregate *sim*) t
+          (cl-mpm::sim-ghost-factor *sim*) nil)
+    (setf (cl-mpm::sim-gravity *sim*) -10d0)
+    (cl-mpm/dynamic-relaxation::run-load-control
+     *sim*
+     :output-dir (format nil "./output-agg-~a-~d/" agg r)
+     :plotter #'plot
+     :load-steps 10
+     :damping (sqrt 2)
+     :substeps 10
+     :criteria 1d-6
+     :save-vtk-dr nil
+     :save-vtk-loadstep t
+     :dt-scale 0.9d0)))
 
 
 ;; (let ((v (cl-mpm/aggregate::assemble-global-vec *sim* #'cl-mpm/mesh:node-force 0))
@@ -609,49 +646,38 @@
   (cl-mpm/utils:set-workers 16)
   (dolist (agg (list t))
     (dolist (r (list 1))
-      (setup :mps 3 :refine r)
+      (setup :mps 4 :refine r)
       (format t "Nodes ~D~%" (length (cl-mpm/mesh::mesh-active-nodes (cl-mpm:sim-mesh *sim*))))
       ;; (cl-mpm::domain-sort-mps *sim*)
-      (change-class *sim* 'cl-mpm/implicit::mpm-sim-implicit)
-      ;; (change-class *sim* 'cl-mpm/dynamic-relaxation::mpm-sim-quasi-static)
-      ;; (change-class *sim* 'cl-mpm/dynamic-relaxation::mpm-sim-quasi-static)
-      ;; (change-class *sim* 'cl-mpm/dynamic-relaxation::mpm-sim-dr-usf)
-      ;; (change-class *sim* 'cl-mpm/dynamic-relaxation::mpm-sim-usf)
-      ;; (setf (cl-mpm::sim-velocity-algorithm *sim*) :TBLEND)
+      ;; (change-class *sim* 'cl-mpm/implicit::mpm-sim-implicit)
+      (change-class *sim* 'cl-mpm/dynamic-relaxation::mpm-sim-quasi-static)
       (format t "mesh resolution ~E~%" (cl-mpm/mesh::mesh-resolution (cl-mpm:sim-mesh *sim*)))
       (if agg
           (setf (cl-mpm/aggregate::sim-enable-aggregate *sim*) t
                 (cl-mpm::sim-ghost-factor *sim*) nil)
           (setf (cl-mpm/aggregate::sim-enable-aggregate *sim*) nil
                 (cl-mpm::sim-ghost-factor *sim*) nil))
-      (cl-mpm/setup::set-mass-filter *sim* *density* :proportion 1d-9)
+      (cl-mpm/setup::set-mass-filter *sim* *density* :proportion 1d-15)
       (setf (cl-mpm::sim-gravity *sim*) -10d0)
       (let ((step (list))
             (res (list))
             (total-step 0)
-            (substeps 1)
-            (iters 100)
-            )
-        ;; (cl-mpm::iterate-over-mps
-        ;;  (cl-mpm:sim-mps *sim*)
-        ;;  (lambda (mp)
-        ;;    (change-class mp 'cl-mpm/particle::particle-vm-implicit)))
-        ;; (time-form 100
-        ;;            (progn
-        ;;              (cl-mpm::reset-node-displacement *sim*)
-        ;;              (cl-mpm:update-sim *sim*)))
+            (substeps 10)
+            (iters 100))
         (vgplot:close-all-plots)
         (time
          (cl-mpm/dynamic-relaxation::run-load-control
           *sim*
           :output-dir (format nil "./output-dr-~a-~d/" (if agg "agg" "noagg") r)
-          ;; :plotter (lambda (sim) (vgplot:semilogy (reverse step) (reverse res)))
-          :plotter #'plot
+          :plotter (lambda (sim) (vgplot:semilogy (reverse step) (reverse res)))
+          ;; :plotter #'plot
           :load-steps 10
           :damping (sqrt 2d0)
           :substeps substeps;(round (* 20 r))
           :criteria 1d-9
+          :max-plastic-inc nil
           :conv-steps 5000
+          :enable-damage nil
           ;; :sub-conv-steps 1000
           :post-iter-step
           (lambda (i o e)
@@ -660,6 +686,53 @@
             (push e res)
             ;; (pprint (cl-mpm::sim-damping-factor *sim*))
             )
+          :save-vtk-dr t
+          :save-vtk-loadstep t
+          :dt-scale 0.9d0))
+        ))))
+
+(defun test-vm ()
+  (cl-mpm/utils:set-workers 16)
+  (dolist (c (list ;'cl-mpm/dynamic-relaxation::mpm-sim-quasi-static
+                   'cl-mpm/dynamic-relaxation::mpm-sim-quasi-static-vec
+                   ))
+    (let ((agg nil)
+          (r 1))
+      (setup :mps 3 :refine r)
+      (change-class *sim* c)
+      (cl-mpm/output::add-node-output *sim* :VECTOR "mass-vec" #'cl-mpm/mesh::node-mass-vector)
+      (if agg
+          (setf (cl-mpm/aggregate::sim-enable-aggregate *sim*) t
+                (cl-mpm::sim-ghost-factor *sim*) nil)
+          (setf (cl-mpm/aggregate::sim-enable-aggregate *sim*) nil
+                (cl-mpm::sim-ghost-factor *sim*) nil))
+      (cl-mpm/setup::set-mass-filter *sim* *density* :proportion 1d-3)
+      (setf (cl-mpm::sim-gravity *sim*) -5d0)
+      (let ((step (list))
+            (res (list))
+            (total-step 0)
+            (substeps 10)
+            (iters 100))
+        (vgplot:close-all-plots)
+        (time
+         (cl-mpm/dynamic-relaxation::run-load-control
+          *sim*
+          :output-dir (format nil "./output-~a/" c)
+          :plotter
+          (lambda (sim)
+            (vgplot:semilogy step res))
+          ;; #'plot
+          :load-steps 1
+          :damping (sqrt 2d0)
+          :substeps substeps;(round (* 20 r))
+          :criteria 1d-9
+          :max-plastic-inc nil
+          :conv-steps 5000
+          :post-iter-step
+          (lambda (i o e)
+            (push total-step step)
+            (incf total-step substeps)
+            (push e res))
           :save-vtk-dr t
           :save-vtk-loadstep t
           :dt-scale 1d0))
@@ -1163,3 +1236,36 @@
 
 
 
+
+(defun test-load-control-thesis ()
+  (cl-mpm/utils:set-workers 16)
+  (setup :mps 6 :refine 1)
+  (cl-mpm/setup::set-mass-filter *sim* *density* :proportion 1d-15)
+  ;; (when agg)
+  (setf (cl-mpm/aggregate::sim-enable-aggregate *sim*) t
+        (cl-mpm::sim-ghost-factor *sim*) nil
+        (cl-mpm::sim-enable-fbar *sim*) t
+        )
+  (setf (cl-mpm::sim-gravity *sim*) -10d0)
+  (cl-mpm/dynamic-relaxation::run-load-control
+   *sim*
+   :output-dir (format nil "./output/")
+   :plotter #'plot
+   :load-steps 10
+   :damping (sqrt 2d0)
+   :substeps 50
+   :criteria 1d-6
+   :save-vtk-dr nil
+   :save-vtk-loadstep t
+   :dt-scale 0.9d0))
+
+(defun plot-shape-functions ()
+  (let* ((R 0.1d0)
+         (h 1d0)
+         (x (loop for x from (* -2d0 h) to (* 2d0 h) by 0.01d0 collect x)))
+    (vgplot:plot
+     x (mapcar (lambda (x) (cl-mpm/shape-function::shape-linear-dsvp x h)) x) "standard"
+     x (mapcar (lambda (x) (cl-mpm/shape-function::shape-gimp-dsvp x R h)) x) "gimp"
+     ;; x (mapcar (lambda (x) (cl-mpm/shape-function::shape-gimp-fbar x R h)) x) "fbar"
+     )
+    ))

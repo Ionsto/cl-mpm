@@ -114,7 +114,7 @@
 (defmethod cl-mpm/damage::damage-model-calculate-y ((mp cl-mpm/particle::particle-chalk-delayed) dt)
   (let ((damage-increment 0d0))
     (with-accessors ((strain cl-mpm/particle::mp-strain)
-                     ;; (undamaged-stress cl-mpm/particle::mp-undamaged-stress)
+                     (undamaged-stress cl-mpm/particle::mp-undamaged-stress)
                      (damage cl-mpm/particle:mp-damage)
                      (init-stress cl-mpm/particle::mp-initiation-stress)
                      (angle cl-mpm/particle::mp-friction-angle)
@@ -128,7 +128,7 @@
       (declare (double-float damage))
       (progn
         (let ((ps-y (* E ps-vm))
-              (undamaged-stress (cl-mpm/constitutive::linear-elastic-mat strain de))
+              ;; (undamaged-stress (cl-mpm/constitutive::linear-elastic-mat strain de))
               )
           (setf y
                 (+
@@ -137,8 +137,8 @@
                       ;; (cl-mpm/damage::drucker-prager-criterion
                       ;;  undamaged-stress
                       ;;  angle)
-                      (cl-mpm/damage::criterion-mohr-coloumb-rankine-stress-tensile undamaged-stress angle)
-                      ;; (cl-mpm/damage::criterion-mohr-coloumb-stress-tensile undamaged-stress angle)
+                      ;; (cl-mpm/damage::criterion-mohr-coloumb-rankine-stress-tensile undamaged-stress angle)
+                      (cl-mpm/damage::criterion-mohr-coloumb-stress-tensile undamaged-stress angle)
                       ))))))))
 
 
@@ -242,8 +242,8 @@
                ;; 'cl-mpm::mpm-sim-usf
                ;; 'cl-mpm/damage::mpm-sim-usl-damage
                ;; 'cl-mpm/damage::mpm-sim-damage
-               ;; 'cl-mpm/dynamic-relaxation::mpm-sim-dr-damage-ul
-               'cl-mpm/dynamic-relaxation::mpm-sim-octree-damage-quasi-static
+               'cl-mpm/dynamic-relaxation::mpm-sim-dr-damage-ul
+               ;; 'cl-mpm/dynamic-relaxation::mpm-sim-octree-damage-quasi-static
                ;; 'cl-mpm/dynamic-relaxation::mpm-sim-mg-quasi-static
                :args-list (list
                            :split-factor (/ 1.1d0 mp-scale)
@@ -252,7 +252,7 @@
                            :vel-algo :QUASI-STATIC
                            :max-split-depth 6
                            :enable-length-localisation t
-                           :refinement refinement
+                           ;; :refinement refinement
                            :enable-split t
                            ;; :mp-removal-size nil
                            )))
@@ -265,10 +265,10 @@
     (declare (double-float h density))
     (progn
       (let* ((E 1d9)
-             (angle 50d0)
+             (angle 42d0)
              ;; (angle 42d0)
              (angle-r 30d0)
-             (init-c (* 0.25d0 26d3))
+             (init-c (* 1d0 26d3))
              ;; (init-c (* 0.1d0 131d3))
              (init-stress (cl-mpm/damage::mohr-coloumb-coheasion-to-tensile init-c (* angle (/ pi 180))))
              (gf (* 48d0 1d0))
@@ -279,7 +279,7 @@
         (format t "Estimated ductility ~E~%" ductility)
         (format t "Estimated lc ~E~%" length-scale)
         (format t "Estimated init stress ~E~%" init-stress)
-        (let ((rt (- 1d0 1d-6))
+        (let ((rt (- 1d0 1d-9))
               (rc 0d0))
           (cl-mpm:add-mps
            sim
@@ -300,10 +300,10 @@
             :oversize oversize-ratio
             :kt-res-ratio rt
             :kc-res-ratio rc
-            :residual-strength (- 1d0 1d-9)
+            :residual-strength 1d0;(- 1d0 1d-9)
             :delay-time 1d3
             :delay-exponent 2d0
-            :psi (cl-mpm/utils:deg-to-rad 5d0)
+            :psi (cl-mpm/utils:deg-to-rad 0d0)
             :index 0))))
 
       (setf (cl-mpm::sim-enable-damage sim) nil)
@@ -829,21 +829,22 @@
          (when (typep mp 'cl-mpm/particle::particle-erosion)
            (when (<= (cl-mpm/utils:varef (cl-mpm/particle:mp-position mp) 1) soil-boundary)
              (setf (cl-mpm/particle::mp-erosion-modulus mp) 1000d0)))))
-      (defparameter *bc-erode*
-        (cl-mpm/erosion::make-bc-erode
-         *sim*
-         :rate 10d0
-         :scalar-func (lambda (pos) (expt (- 1d0 (/ (abs (- (cl-mpm/utils:varef pos 1) datum))
-                                                    (- upper-datum datum)
-                                                    ))
-                                          8))
-         :clip-func (lambda (pos) (and (>= (cl-mpm/utils:varef pos 1) lower-datum)
-                                       (<= (cl-mpm/utils:varef pos 1) upper-datum)
-                                       )))))
+      ;; (defparameter *bc-erode*
+      ;;   (cl-mpm/erosion::make-bc-erode
+      ;;    *sim*
+      ;;    :rate 10d0
+      ;;    :scalar-func (lambda (pos) (expt (- 1d0 (/ (abs (- (cl-mpm/utils:varef pos 1) datum))
+      ;;                                               (- upper-datum datum)
+      ;;                                               ))
+      ;;                                     8))
+      ;;    :clip-func (lambda (pos) (and (>= (cl-mpm/utils:varef pos 1) lower-datum)
+      ;;                                  (<= (cl-mpm/utils:varef pos 1) upper-datum)
+      ;;                                  ))))
+      )
     ;; (cl-mpm:add-bcs-force-list
     ;;  *sim*
     ;;  *bc-erode*)
-    (setf (cl-mpm/buoyancy::bc-enable *bc-erode*) nil)
+    ;; (setf (cl-mpm/buoyancy::bc-enable *bc-erode*) nil)
     ;; (cl-mpm:add-bcs-force-list
     ;;  *sim*
     ;;  (make-bc-water-damage *sim*
@@ -1545,59 +1546,65 @@
      )))
 
 (defun test-multi ()
-  (setup :refine 1
-         :mps 3
-         :notch-length 2d0
-         :shelf-aspect 1d0)
-  ;; (cl-mpm/setup::set-mass-filter *sim* 1.7d3 :proportion 1d-9)
-  (cl-mpm/setup::set-mass-filter *sim* 1.7d3 :proportion 1d-15)
-  (setf (cl-mpm/damage::sim-enable-ekl *sim*) nil)
-  (setf (cl-mpm/damage::sim-enable-length-localisation *sim*) t)
-  (setf (cl-mpm/aggregate::sim-enable-aggregate *sim*) t)
-  (let ((dt 10d0)
-        (total-time 100000d0))
-    (setf (cl-mpm::sim-damping-factor *sim*) 0d0)
-    (setf (cl-mpm::sim-velocity-algorithm *sim*) :QUASI-STATIC)
-    (cl-mpm/dynamic-relaxation::run-multi-stage
-     *sim*
-     :output-dir "./output/"
-     :dt-scale 1d0
-     :plotter (lambda (sim) (plot sim))
-     :conv-criteria 1d-3
-     :substeps 10
-     :dt dt
-     :damping-factor 1d0
-     :max-adaptive-steps 6
-     :min-adaptive-steps -6
-     :adaption-constant 4
-     :steps (round total-time dt)
-     ;; :explicit-dt-scale 0.5d0
-     ;; :explicit-dynamic-solver 'cl-mpm/damage::mpm-sim-agg-damage
-     ;; :explicit-dynamic-solver 'cl-mpm/dynamic-relaxation::mpm-sim-implict-dynamic
-     ;; :explicit-dt-scale 1d1
-     ;; :explicit-dt-scale 1d2
-     :max-damage-inc 0.9d0
-     :min-damage-inc 0.10d0
-     :explicit-dt-scale 0.5d0
-     :explicit-damping-factor 1d-3
-     :explicit-dynamic-solver 'cl-mpm/damage::mpm-sim-agg-damage
-     :setup-quasi-static
-     (lambda (sim)
-       (cl-mpm/setup::set-mass-filter *sim* 1.7d3 :proportion 1d-15)
-       (setf (cl-mpm::sim-velocity-algorithm *sim*) :QUASI-STATIC)
-       (setf
-        (cl-mpm/aggregate::sim-enable-aggregate sim) nil
-        (cl-mpm::sim-ghost-factor *sim*) (* 1d9 1d-2)
-        ;; (cl-mpm/aggregate::sim-enable-aggregate sim) t
-        ;; (cl-mpm::sim-ghost-factor sim) nil
-        )
-       )
-     :setup-dynamic
-     (lambda (sim)
-       (cl-mpm/setup::set-mass-filter *sim* 1.7d3 :proportion 1d-15)
-       (setf (cl-mpm::sim-velocity-algorithm *sim*) :TFLIP)
-       (setf (cl-mpm/aggregate::sim-enable-aggregate sim) t
-             (cl-mpm::sim-ghost-factor sim) nil)))))
+  (cl-mpm/utils:set-workers 12)
+  (let ((refine 1))
+    (setup :refine refine
+           :mps 3
+           :notch-length 2d0
+           :shelf-aspect 1d0)
+
+    (defparameter *length-scale* 0.5d0)
+    ;; (cl-mpm/setup::set-mass-filter *sim* 1.7d3 :proportion 1d-9)
+    (cl-mpm/setup::set-mass-filter *sim* 1.7d3 :proportion 1d-15)
+    (setf (cl-mpm/damage::sim-enable-ekl *sim*) nil)
+    (setf (cl-mpm/damage::sim-enable-length-localisation *sim*) t)
+    (setf (cl-mpm/aggregate::sim-enable-aggregate *sim*) t)
+    (let ((dt 10d0)
+          (total-time 100000d0))
+      (setf (cl-mpm::sim-damping-factor *sim*) 0d0)
+      (setf (cl-mpm::sim-velocity-algorithm *sim*) :QUASI-STATIC)
+      (cl-mpm/dynamic-relaxation::run-multi-stage
+       *sim*
+       :output-dir "./output/"
+       :dt-scale 0.5d0
+       :plotter (lambda (sim) (plot sim))
+       :conv-criteria 1d-3
+       :substeps (* 30 refine)
+       :dt dt
+       :damping-factor (sqrt 2d0)
+       :max-adaptive-steps 6
+       :min-adaptive-steps -6
+       :adaption-constant 4
+       :enable-damage nil
+       :steps (round total-time dt)
+       ;; :explicit-dt-scale 0.5d0
+       ;; :explicit-dynamic-solver 'cl-mpm/damage::mpm-sim-agg-damage
+       ;; :explicit-dynamic-solver 'cl-mpm/dynamic-relaxation::mpm-sim-implict-dynamic
+       ;; :explicit-dt-scale 1d1
+       ;; :explicit-dt-scale 1d2
+       :max-damage-inc 0.9d0
+       :stagger-damage :HYBRID-FULL
+       ;; :min-damage-inc 0.10d0
+       :explicit-dt-scale 0.5d0
+       :explicit-damping-factor 1d-3
+       :explicit-dynamic-solver 'cl-mpm/damage::mpm-sim-agg-damage
+       :setup-quasi-static
+       (lambda (sim)
+         (cl-mpm/setup::set-mass-filter *sim* 1.7d3 :proportion 1d-15)
+         (setf (cl-mpm::sim-velocity-algorithm *sim*) :QUASI-STATIC)
+         (setf
+          (cl-mpm/aggregate::sim-enable-aggregate sim) t
+          (cl-mpm::sim-ghost-factor *sim*) nil ;(* 1d9 1d-2)
+          ;; (cl-mpm/aggregate::sim-enable-aggregate sim) t
+          ;; (cl-mpm::sim-ghost-factor sim) nil
+          )
+         )
+       :setup-dynamic
+       (lambda (sim)
+         (cl-mpm/setup::set-mass-filter *sim* 1.7d3 :proportion 1d-15)
+         (setf (cl-mpm::sim-velocity-algorithm *sim*) :TFLIP)
+         (setf (cl-mpm/aggregate::sim-enable-aggregate sim) t
+               (cl-mpm::sim-ghost-factor sim) nil))))))
 
 (defun est-shear-from-angle (angle angle-r rc)
   (let* ((angle-plastic (* angle (/ pi 180)))

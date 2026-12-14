@@ -505,7 +505,8 @@
         (nd (cl-mpm/mesh:mesh-nd (cl-mpm:sim-mesh sim))))
     (*
      2d0
-     (sqrt (* E (* (expt h nd) density))))))
+     (/ 1d0 h)
+     (sqrt (* E (* density))))))
 
 (defun estimate-critical-damping-mp (mp)
   (let* ((E (cl-mpm/particle::mp-e mp))

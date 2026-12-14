@@ -1,12 +1,12 @@
 (defpackage :cl-mpm/examples/virtual-stress/thick-cylinder
   (:use :cl))
 (in-package :cl-mpm/examples/virtual-stress/thick-cylinder)
-;; (sb-ext:restrict-compiler-policy 'speed  3 3)
-;; (sb-ext:restrict-compiler-policy 'debug  0 0)
-;; (sb-ext:restrict-compiler-policy 'safety 0 0)
-(sb-ext:restrict-compiler-policy 'speed  0 0)
-(sb-ext:restrict-compiler-policy 'debug  3 3)
-(sb-ext:restrict-compiler-policy 'safety 3 3)
+(sb-ext:restrict-compiler-policy 'speed  3 3)
+(sb-ext:restrict-compiler-policy 'debug  0 0)
+(sb-ext:restrict-compiler-policy 'safety 0 0)
+;; (sb-ext:restrict-compiler-policy 'speed  0 0)
+;; (sb-ext:restrict-compiler-policy 'debug  3 3)
+;; (sb-ext:restrict-compiler-policy 'safety 3 3)
 
 (declaim (optimize (debug 3) (safety 3) (speed 2)))
 
@@ -259,8 +259,7 @@
 
 (defun loading-function (f)
   (let ((load (* f -100d3)))
-    (setf (cl-mpm/buoyancy::bc-pressure-pressures *bc-pressure*) (list load load 0d0)))
-  )
+    (setf (cl-mpm/buoyancy::bc-pressure-pressures *bc-pressure*) (list load load 0d0))))
 
 (defparameter *run-sim* nil)
 (defun run-conv ()
@@ -286,13 +285,13 @@
                 :output-dir (merge-pathnames (format nil "./output-~A_~D/" i mps))
                 :load-steps 1
                 :substeps (* 20 refine)
-                :sub-conv-steps 200
+                ;; :sub-conv-steps 200
                 :plotter (lambda (s));#'plot
                 :damping (sqrt 2d0)
-                :save-vtk-dr t
+                :save-vtk-dr nil
                 :save-vtk-loadstep t
                 :dt-scale 0.9d0
-                :criteria 1d-6
+                :criteria 1d-9
                 :loading-function #'loading-function)
                ;; (plot-sigma-yy)
                ;; (push (compute-error *sim*) *data-error*)

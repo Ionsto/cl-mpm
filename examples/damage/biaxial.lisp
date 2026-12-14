@@ -43,18 +43,19 @@
           (ps-y (sqrt (* E (expt ps-vm 2)))))
       (setf
        y
-       (+
-        (if pd-inc ps-y 0d0)
-        (ecase model
-          (:SE (cl-mpm/damage::tensile-energy-norm strain e de))
-          (:RANKINE (cl-mpm/damage::criterion-rankine stress))
-          (:RANKINE-SMOOTH (cl-mpm/damage::criterion-rankine-smooth stress))
-          (:PRINC-STRAIN (cl-mpm/damage::criterion-max-principal-strain strain e))
-          (:PRINC-STRESS (cl-mpm/damage::criterion-max-principal-stress stress))
-          (:DP (cl-mpm/damage::drucker-prager-criterion stress angle))
-          (:MC (cl-mpm/damage::criterion-mohr-coloumb-stress-tensile stress angle))
-          (:MCR (cl-mpm/damage::criterion-mohr-coloumb-rankine-stress-tensile stress angle))
-          ))))))
+       (*
+        (+
+         (if pd-inc ps-y 0d0)
+         (ecase model
+           (:SE (cl-mpm/damage::tensile-energy-norm strain e de))
+           (:RANKINE (cl-mpm/damage::criterion-rankine stress))
+           (:RANKINE-SMOOTH (cl-mpm/damage::criterion-rankine-smooth stress))
+           (:PRINC-STRAIN (cl-mpm/damage::criterion-max-principal-strain strain e))
+           (:PRINC-STRESS (cl-mpm/damage::criterion-max-principal-stress stress))
+           (:DP (cl-mpm/damage::drucker-prager-criterion stress angle))
+           (:MC (cl-mpm/damage::criterion-mohr-coloumb-stress-tensile stress angle))
+           (:MCR (cl-mpm/damage::criterion-mohr-coloumb-rankine-stress-tensile stress angle))
+           )))))))
 
 
 (defun plot-domain ()
@@ -111,7 +112,7 @@
        :enable-aggregate t
        :ghost-factor nil
        ;; :enable-aggregate nil
-       ;; :ghost-factor (* (cl-mpm/utils::calculate-p-wave-modulus E nu) 1d-6)
+       ;; :ghost-factor (* (cl-mpm/utils::calculate-p-wave-modulus E nu) 1d-3)
        ;; :mass-update-count 1
        :enable-split nil
        :max-split-depth 8
@@ -153,8 +154,10 @@
         ;; :g-res-ratio 1d0
 
         ;; 'cl-mpm/particle::particle-plastic-damage-frictional
+        ;; 'cl-mpm/particle::particle-fpd-spectral
         ;; 'cl-mpm/particle::particle-fpd-isotropic
-        'cl-mpm/particle::particle-fpd-tcs
+        'cl-mpm/particle::particle-fpd-gill
+        ;; 'cl-mpm/particle::particle-fpd-tcs
         :E E
         :nu nu
         :local-length L
@@ -168,7 +171,7 @@
         :kc-res-ratio kc
         :psi 0d0;(cl-mpm/utils:deg-to-rad angle-r)
         :plastic-damage-evolution nil
-        :residual-strength (- 1d0 1d-3)
+        :residual-strength 1d0;(- 1d0 1d-3)
 
         ;; :phi (cl-mpm/utils:deg-to-rad angle)
         ;; :phi-r (cl-mpm/utils:deg-to-rad angle-r)
@@ -192,7 +195,7 @@
         ;; :c 1d5
         )
        ))
-    (let ((angle 45d0)
+    (let ((angle 0d0)
           (scale 4d0))
       ;; (cl-mpm/setup::refine-sdf
       ;;  *sim*
@@ -216,7 +219,7 @@
 
     (setf (cl-mpm::sim-gravity *sim*) 0d0)
 
-    (cl-mpm/setup::set-mass-filter *sim* density :proportion 0d-15)
+    (cl-mpm/setup::set-mass-filter *sim* density :proportion 0d-4)
 
     (cl-mpm/setup::setup-bcs
      *sim*
@@ -364,7 +367,7 @@
         :sub-conv-steps 500
         ;; :sub-conv-steps 50
         :stagger-damage :MONOLITH-QS
-        ;; :stagger-damage :HYBRID-FULL
+        ;; :stagger-damage :HYBRID-
         ;; :stagger-damage :FULL
         ;; :min-tangent-ratio 1d-2
         :criteria 1d-3
@@ -407,61 +410,50 @@
 
 (defun test ()
   (cl-mpm/utils::set-workers 16)
-  (dolist (refine (list 2))
-    (setup :mps 3
-           :refine refine
-           :enable-fbar nil
-           :angle 30d0
-           :angle-r 00d0
-           :gf (* 30d0)
-           :kt (- 1d0 1d-6)
-           :model :RANKINE
-           :local-length 10d-3
-           :oversize-factor (- 1d0 1d-2))
-    (cl-mpm/output::add-mp-output *sim* :SCALAR "damage-inc-crit"
-                                  (lambda (mp)
-                                    (if (> (cl-mpm/particle::mp-damage mp) 0d0)
-                                        (/
-                                         (abs (- (cl-mpm/particle::mp-damage-prev-trial mp)
-                                                 (cl-mpm/particle::mp-damage mp)))
-                                         (cl-mpm/particle::mp-damage mp)
-                                         )
-                                        0d0)))
-    (cl-mpm/output:add-mp-output *sim* :SCALAR "ll-length"
-                                 (lambda (mp)
-                                   (length (cl-mpm/particle::mp-local-list mp))))
-    (let ((particle 'cl-mpm/particle::particle-fpd-isotropic))
-      (cl-mpm::iterate-over-mps
-       (cl-mpm:sim-mps *sim*)
-       (lambda (mp)
-         (change-class mp particle))))
+  (dolist (eps (list 1d2))
+    (dolist (refine (list 1))
+      (setup :mps 4
+             :refine refine
+             :enable-fbar t
+             :angle 30d0
+             :angle-r 00d0
+             :gf (* 40d0)
+             :kt (- 1d0 1d-9)
+             :model :MC
+             :epsilon-scale eps
+             :local-length 10d-3
+             :oversize-factor (- 1d0 1d-2))
+      ;; (let ((particle 'cl-mpm/particle::particle-fpd-gill))
+      ;;   (cl-mpm::iterate-over-mps
+      ;;    (cl-mpm:sim-mps *sim*)
+      ;;    (lambda (mp)
+      ;;      (change-class mp particle))))
+      (cl-mpm/output:add-mp-output *sim* :VECTOR "damage-vec-n" #'cl-mpm/particle::mp-gill-n)
+      (cl-mpm/output:add-mp-output *sim* :VECTOR "damage-vec-m" #'cl-mpm/particle::mp-gill-m)
+      (cl-mpm/output:add-mp-output *sim* :SCALAR "damage-chi" #'cl-mpm/particle::mp-gill-chi)
+      (cl-mpm/output:add-mp-output *sim* :SCALAR "damage-epsn" #'cl-mpm/particle::mp-gill-epsn)
 
-    ;; (cl-mpm/output:add-node-output
-    ;;  *sim*
-    ;;  :VECTOR
-    ;;  "force-frct"
-    ;;  #'cl-mpm/mesh::node-reaction-force)
 
-    ;; (change-class *sim* 'cl-mpm/dynamic-relaxation::mpm-sim-octree-damage-quasi-static :refinement 0)
-    (when (typep *sim* 'cl-mpm/dynamic-relaxation::mpm-sim-octree)
-      (setf (cl-mpm/dynamic-relaxation::sim-intra-mesh-aggregation *sim*) t)
-      (setf (cl-mpm/dynamic-relaxation::sim-octree-refinement-criteria *sim*)
-            (lambda (sim mesh c)
-              (damage-refinement-criteria sim mesh c))))
+      ;; (change-class *sim* 'cl-mpm/dynamic-relaxation::mpm-sim-octree-damage-quasi-static :refinement 0)
+      (when (typep *sim* 'cl-mpm/dynamic-relaxation::mpm-sim-octree)
+        (setf (cl-mpm/dynamic-relaxation::sim-intra-mesh-aggregation *sim*) t)
+        (setf (cl-mpm/dynamic-relaxation::sim-octree-refinement-criteria *sim*)
+              (lambda (sim mesh c)
+                (damage-refinement-criteria sim mesh c))))
 
-    (setf (cl-mpm/damage::sim-enable-length-localisation *sim*) nil)
+      (setf (cl-mpm/damage::sim-enable-length-localisation *sim*) nil)
 
-    ;; (break)
-    ;; (ignore-errors)
-    (run :output-dir
-         ;; (format nil "./output-~D_ekl/" refine)
-         (format nil "./output-~D/" refine)
-         :lstps 5
-         :tensile nil
-         :enable-plastic nil
-         :enable-damage t
-         :total-disp -2d-3
-         :refine refine)))
+      ;; (break)
+      ;; (ignore-errors)
+      (run :output-dir
+           ;; (format nil "./output-~D_ekl/" refine)
+           (format nil "./output-~D-~F/" refine eps)
+           :lstps 10
+           :tensile nil
+           :enable-plastic nil
+           :enable-damage t
+           :total-disp -5d-3
+           :refine refine))))
 
 
 ;; (defun test-plastic ()
@@ -614,10 +606,10 @@
   (let ((refine 1)
         (mps 3))
     (dolist (model (list
-                    :RANKINE
-                    :DP
+                    ;; :RANKINE
+                    ;; :DP
                     :MC
-                    :SE
+                    ;; :SE
                     ))
       (setup :mps mps
              :refine refine
@@ -771,72 +763,3 @@
 
 
 
-;; (defun profile ()
-;;   (let ((pos (cl-mpm/utils::vector-from-list (list 0.1d0 0d0 0d0)))
-;;         (mp (aref (cl-mpm::sim-mps *sim*) 0))
-;;         )
-;;     (sb-sprof:with-profiling (:mode :alloc :loop t :report :graph)
-;;       (dotimes (n 1000)
-;;         ;; (cl-mpm/damage::calculate-damage *sim* 1d0)
-;;         (cl-mpm/damage::iterate-over-neighour-mps
-;;          (cl-mpm:sim-mesh *sim*)
-;;          mp
-;;          (cl-mpm/particle::mp-local-damage mp)
-;;          (lambda (mesh mp mp-other dist)))
-;;         ))
-;;     ;; (time
-;;     ;;  (dotimes (i 100)
-;;     ;;    (cl-mpm::iterate-over-mps
-;;     ;;     (cl-mpm:sim-mps *sim*)
-;;     ;;     (lambda (mp)
-;;     ;;       (cl-mpm/damage::iterate-over-neighour-mps
-;;     ;;        (cl-mpm:sim-mesh *sim*)
-;;     ;;        mp
-;;     ;;        (cl-mpm/particle::mp-local-damage mp)
-;;     ;;        (lambda (mesh mp mp-other dist)
-;;     ;;          ))))
-;;     ;;    ;; (cl-mpm/damage::iterate-over-point-neighbour-mps
-;;     ;;    ;;   (cl-mpm:sim-mesh *sim*)
-;;     ;;    ;;   pos
-;;     ;;    ;;   0.01d0
-;;     ;;    ;;   (lambda (mesh mp-other dist)
-;;     ;;    ;;     )
-;;     ;;    ;;   ;; (funcall  mesh mp-other (sqrt distance))
-;;     ;;    ;;  )
-;;     ;;    ;; (cl-mpm/damage::iterate-over-damage-bounds
-;;     ;;    ;;  (cl-mpm:sim-mesh *sim*)
-;;     ;;    ;;  pos
-;;     ;;    ;;  0.1d0
-;;     ;;    ;;  (lambda (node)
-;;     ;;    ;;    (loop for mp-other across (the (vector t *) (cl-mpm/mesh::node-local-list node))
-;;     ;;    ;;          do (let ((distance (cl-mpm/fastmaths::diff-norm pos (cl-mpm/particle::mp-position mp-other))))
-;;     ;;    ;;               (when (< distance 1d0)
-;;     ;;    ;;                 ;; (funcall func mesh mp mp-other (the double-float (sqrt distance)))
-;;     ;;    ;;                 )))
-;;     ;;    ;;    ))
-;;     ;;    ))
-;;     ))
-
-;; (cl-mpm/utils::with-vector-pool
-;;     (defun test ()
-;;       (cl-mpm/utils:set-workers 1)
-;;       ;; (grab-new-vector)
-;;       (time
-;;        (cl-mpm/utils::bpdotimes (i 10000)
-;;                                 ;; (cl-mpm/utils:vector-zeros)
-;;                                 (grab-new-vector)
-;;                                 ;; (cl-mpm/fastmaths::fast-.+
-;;                                 ;;  (grab-new-vector)
-;;                                 ;;  (grab-new-vector)
-;;                                 ;;  (grab-new-vector)
-;;                                 ;;  ;; (cl-mpm/utils:vector-zeros)
-;;                                 ;;  ;; (cl-mpm/utils:vector-zeros)
-;;                                 ;;  )
-;;                                 ))))
-
-
-;; (let ((a (cl-mpm/utils:vector-zeros))
-;;       (b (cl-mpm/utils:vector-zeros)))
-;;   (time (dotimes (i 1000)
-;;           (cl-mpm/fastmaths::diff-norm
-;;            a b))))

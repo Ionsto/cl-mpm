@@ -703,7 +703,8 @@
   :components ((:file "examples/chalk/shear-box")))
 
 (defsystem "cl-mpm/examples/erode"
-  :depends-on ("cl-mpm/example")
+  :depends-on ("cl-mpm/example"
+               "cl-mpm/erosion")
   :components ((:file "examples/erode")))
 
 
@@ -807,6 +808,11 @@
   :depends-on ("cl-mpm/example")
   :serial t
   :components ((:file "examples/penalty/billet")))
+
+(defsystem "cl-mpm/examples/domain/polar"
+  :depends-on ("cl-mpm/example")
+  :serial t
+  :components ((:file "examples/domain/polar")))
 
 (defsystem "cl-mpm/examples/cpt"
   :depends-on ("cl-mpm/example")

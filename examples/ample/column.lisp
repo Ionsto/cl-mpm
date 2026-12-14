@@ -76,6 +76,8 @@
                           :enable-damage nil
                           :mass-update-count 1
                           :damping-update-count 1
+                          :mass-matrix :P-WAVE
+                          ;; :mass-matrix :IMPLICIT
                           ;; :mp-removal-size nil
                           :ghost-factor nil;(* 10d3 1d-3)
                           :enable-split nil)))
@@ -189,6 +191,8 @@
   (defparameter *data-error* (list))
   (loop for i in
         '(3 4 5 6 7 8 9 10 11)
+        ;; (list 4)
+        ;; '(10 11)
         while *run-sim*
         do
            (let* (;(elements (expt 2 i))
@@ -206,25 +210,25 @@
                (defparameter
                    *sim*
                  (setup-test-column (list (+ L (* 2 h))
-                                          h
+                                          ;; h
                                           )
                                     (list L
-                                          h
+                                          ;; h
                                           )
                                     (/ 1d0 h)
                                     mps))
-               (change-class *sim* 'cl-mpm/implicit::mpm-sim-implicit)
-               ;; (change-class *sim* 'cl-mpm/dynamic-relaxation::mpm-sim-quasi-static)
+               ;; (change-class *sim* 'cl-mpm/implicit::mpm-sim-implicit)
+               (change-class *sim* 'cl-mpm/dynamic-relaxation::mpm-sim-quasi-static)
                (setf (cl-mpm/aggregate::sim-enable-aggregate *sim*) t)
-               (cl-mpm/setup::set-mass-filter *sim* *rho* :proportion 1d-9)
+               (cl-mpm/setup::set-mass-filter *sim* *rho* :proportion 0d-9)
                ;; (setf (cl-mpm::sim-gravity *sim*) (* -1 (cl-mpm::sim-gravity *sim*)))
                (format t "Running sim size ~a ~a ~%" refine elements)
                (format t "Sim dt: ~a ~%" (cl-mpm:sim-dt *sim*))
                (cl-mpm/dynamic-relaxation::run-load-control
                 *sim*
-                :output-dir (merge-pathnames (format nil "./output-~A_~D/" i mps))
-                :load-steps 40
-                :substeps 1;(* 1 (expt 2 refine))
+                :output-dir (merge-pathnames (format nil "./output-new-~A_~D/" i mps))
+                :load-steps 1
+                :substeps (* 1 (expt 2 refine))
                 :plotter (lambda (sim)
                            (vgplot:semilogy (reverse step) (reverse res))
                            ); #'plot-sigma-yy
@@ -235,7 +239,7 @@
                 :damping (sqrt 2d0)
                 :save-vtk-dr nil
                 :save-vtk-loadstep nil
-                :dt-scale 1d0
+                :dt-scale 0.9d0
                 :criteria 1d-9)
                ;; (plot-sigma-yy)
                (push (compute-error *sim*) *data-error*)
@@ -306,11 +310,11 @@
           *sim*
         (setup-test-column (list
                             (+ L (* 4 h))
-                            h
+                            ;; h
                             )
                            (list
                             L
-                            h
+                            ;; h
                             )
                            (/ 1d0 h)
                            mps))
@@ -326,12 +330,12 @@
 
 
 (defun test-dr ()
-  (setup :mps 2 :refine 6)
+  (setup :mps 1 :refine 2)
   (cl-mpm/utils::set-workers 1)
-  ;; (change-class *sim* 'cl-mpm/dynamic-relaxation::mpm-sim-dr-paper)
-  (change-class *sim* 'cl-mpm/implicit::mpm-sim-implicit)
-  (setf (cl-mpm/implicit::sim-linear-solve-tol *sim*) 1d-10)
-  (setf (cl-mpm/aggregate::sim-enable-aggregate *sim*) t)
+  (change-class *sim* 'cl-mpm/dynamic-relaxation::mpm-sim-dr-paper)
+  ;; (change-class *sim* 'cl-mpm/implicit::mpm-sim-implicit)
+  ;; (setf (cl-mpm/implicit::sim-linear-solve-tol *sim*) 1d-10)
+  ;; (setf (cl-mpm/aggregate::sim-enable-aggregate *sim*) t)
   (cl-mpm/setup::set-mass-filter *sim* *rho* :proportion 1d-9)
   (setf (cl-mpm::sim-gravity *sim*) -10d0)
 
@@ -343,6 +347,10 @@
   ;;   (dotimes (j 10)
   ;;     (cl-mpm:update-sim *sim*))
   ;;   (cl-mpm/dynamic-relaxation::save-vtks *sim* "./output/" i))
+
+  (cl-mpm:update-sim *sim*)
+  (cl-mpm::iterate-over-nodes-serial (cl-mpM:sim-mesh *sim*) (lambda (n) (pprint (cl-mpm/mesh::node-svp-sum n))))
+  (break)
   (let ((steps (list))
         (res (list))
         (substeps 1)

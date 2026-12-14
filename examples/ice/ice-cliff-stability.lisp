@@ -12,25 +12,25 @@
 
 (defparameter *angle* 38d0)
 (defparameter *angle-r* 38d0)
-(defparameter *angle-psi* 0d0)
+(defparameter *angle-psi* 5d0)
 (defparameter *rt* 1d0)
-(defparameter *rc* 0d0)
+(defparameter *rc* (- 1d0 1d-2))
 (defparameter *enable-plastic-damage* nil)
 (defparameter *delay-time* 1d4)
-(defparameter *delay-exponent* 4d0)
+(defparameter *delay-exponent* 2d0)
 (defparameter *enable-viscosity* nil)
 (defparameter *viscosity* 1d13)
 (defparameter *gf* 10000d0)
-(defparameter *pd-oversize* 1d-3)
+(defparameter *pd-oversize* 1d-2)
 
-(defparameter *length-scaler* 2d0)
+(defparameter *length-scaler* 3d0)
 (defparameter *length-scale* nil)
 
 (defparameter *biot-coefficent* 0d0)
 
 (defparameter *ductility* 10d0)
 ;; (defparameter *tensile-strength* 0.1185d6)
-(defparameter *tensile-strength* 0.2d6)
+(defparameter *tensile-strength* 0.1d6)
 
 
 (defun est-shear-from-angle (angle angle-r rc)
@@ -625,7 +625,7 @@
                                               :total-time max-time
                                               ;; :steps 1000
                                               :dt-scale 0.9d0
-                                              :conv-criteria 1d-3
+                                              :conv-criteria 1d-6
                                               :substeps (max 5 (* 1 (round (/ height (cl-mpm/mesh::mesh-resolution (cl-mpm:sim-mesh *sim*))) 1)))
                                               :sub-conv-steps 50
                                               :min-adaptive-steps -20
@@ -636,6 +636,7 @@
                                               :max-deformation-gradient 4d0
                                               :min-tangent-ratio 0.1d0
                                               :stagger-damage :MONOLITH-QS
+                                              ;; :stagger-damage :HYBRID-FULL
                                               :save-vtk-dr t
                                               :save-vtk-loadstep t
                                               :enable-damage t
