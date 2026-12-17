@@ -224,7 +224,10 @@
       mp
     ;; (cl-mpm/damage::apply-isotropic-degredation mp)
     ;; (cl-mpm/damage::apply-vol-tensile-degredation mp)
-    (cl-mpm/damage::apply-tcs-elastoplastic-degredation mp)))
+    (cl-mpm/damage::apply-tcs-elastoplastic-degredation mp)
+    ;(setf (cl-mpm/particle::mp-p-modulus-0 mp) (cl-mpm/particle::calculate-p-wave-modulus (cl-mpm/particle::mp-e mp) (cl-mpm/particle::mp-nu mp)))
+    )
+  )
 
 (defmethod update-damage ((mp cl-mpm/particle::particle-chalk-delayed) dt)
   (when (cl-mpm/particle::mp-enable-damage mp)

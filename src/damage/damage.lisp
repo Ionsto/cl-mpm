@@ -4,13 +4,13 @@
 (declaim #.cl-mpm/settings:*optimise-setting*)
 
 (defconstant +damage-average+ t)
-(defconstant +damage-half-average+ t)
+(defconstant +damage-half-average+ nil)
 (defconstant +damage-update-ul+ nil)
 (defconstant +damage-average-energy+ nil)
 
 (defconstant +damage-localisation-algorithm+
-  ;; :GEOMETRIC
-  :SCATTER
+  :GEOMETRIC
+  ;; :SCATTER
   ;; :TRAPZ
   ;; :TRAPZ-GRAD
   )
@@ -674,7 +674,7 @@
                     (the double-float
                          ;; (* (the double-float (expt (min 1d0 (max 0d0 (- 1d0 da))) 2))
                          ;;    (the double-float (expt (min 1d0 (max 0d0 (- 1d0 da-other))) 2)))
-                         (* (sqrt (the double-float (min 1d0 (max 0d0 (- 1d0 da)))))
+                         (* (the double-float (min 1d0 (max 0d0 (- 1d0 da))))
                             (the double-float (min 1d0 (max 0d0 (- 1d0 da-other)))))
                          ;; (* (the double-float (min 1d0 (max 0d0 (- 1d0 da))))
                          ;;    (the double-float (min 1d0 (max 0d0 (- 1d0 da-other)))))

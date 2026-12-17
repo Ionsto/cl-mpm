@@ -616,6 +616,7 @@
 
 ;; (defparameter *regularisation-length-scaler* 0.05d0)
 (defparameter *regularisation-length-scaler* 0.05d0)
+;; (defparameter *regularisation-length-scaler* 0.05d0)
 (cl-mpm/utils::with-vector-pool
   (defun apply-penalty-corner (mesh bc mp corner dt)
     (let* ((point (cl-mpm/particle::corner-trial-position corner))

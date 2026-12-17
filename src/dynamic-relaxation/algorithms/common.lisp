@@ -217,7 +217,7 @@
                    (loop for stagger-i from 0 to staggered-steps
                          while
                          (or
-                          ;; (>= dconv damage-crit)
+                          (>= dconv damage-crit)
                           (>= (cl-mpm::sim-stats-oobf sim) crit))
                          do (progn
                               (format t "OOBF ~E -crit ~E~%" (cl-mpm::sim-stats-oobf sim) crit)
@@ -271,8 +271,9 @@
 
                                    (when (typep sim 'cl-mpm/damage:mpm-sim-damage)
                                      (when (and (cl-mpm::sim-enable-damage sim))
-                                       (setf dconv (compute-damage-delta sim))
-                                       (setf (cl-mpm/damage::sim-stats-damage-residual sim) dconv)
+                                       ;; (setf dconv (compute-damage-delta sim))
+                                       (setf dconv (cl-mpm/damage::sim-stats-damage-residual sim))
+                                       ;; (setf (cl-mpm/damage::sim-stats-damage-residual sim) dconv)
                                        (cl-mpm:sim-format sim t "d-conv ~E~%" dconv))
 
                                      (when (equal stagger-damage :MONOLITH-QS)
@@ -311,6 +312,16 @@
                                    (check-damage-increment sim :max-damage-inc max-damage-inc)
                                    (check-plastic-increment sim :max-plastic-inc max-plastic-inc)
                                    (funcall post-iter-step i e o)
+                                   (when (equal stagger-damage :MONOLITH-QS)
+                                     (when enable-damage
+                                       (if (< (cl-mpm::sim-stats-oobf sim) oobf-crit)
+                                           (progn
+                                             (when (not (cl-mpm:sim-enable-damage sim))
+                                               (reset-tangent)
+                                               (setf dconv damage-crit))
+                                             (setf (cl-mpm:sim-enable-damage sim) t))
+                                           (progn
+                                             (setf (cl-mpm:sim-enable-damage sim) nil)))))
                                    )
                                  )
                                 (if (and
@@ -318,39 +329,58 @@
                                      enable-damage)
                                     (progn
                                       (unless (cl-mpm:sim-enable-damage sim)
-                                        (setf dconv damage-crit)
-                                        (reset-tangent))
+                                        (setf (cl-mpm:sim-enable-damage sim) enable-damage)
+                                        (cl-mpm/damage::calculate-damage
+                                         sim
+                                         (cl-mpm/dynamic-relaxation::sim-dt-loadstep sim))
+                                        (setf dconv (cl-mpm/damage::sim-stats-damage-residual sim))
+                                        (cl-mpm:sim-format sim t "d-conv ~E~%" dconv)
+                                        ;; (setf dconv damage-crit)
+                                        ;; (setf (cl-mpm::sim-stats-oobf sim) oobf-crit)
+                                        (reset-tangent)
+                                        ;; (cl-mpm/)
+                                        )
                                       (setf (cl-mpm:sim-enable-damage sim) enable-damage)
-                                      (cl-mpm/damage::calculate-damage
-                                       sim
-                                       (cl-mpm/dynamic-relaxation::sim-dt-loadstep sim))
-                                      (let ((dconv-1 (compute-damage-delta sim)))
-                                        (setf dconv dconv-1)
-                                        (setf (cl-mpm/damage::sim-stats-damage-residual sim) dconv)
-                                        (cl-mpm:sim-format sim t "step ~D/~D - d-conv ~E ~A~%" stagger-i 0 dconv stagger-damage)
-                                        (when t;stagger-damage
-                                        (format t "Staggered damage step damage~%")
-                                        (loop for d from 1 to 100
-                                              when (>= dconv damage-crit)
-                                                do (progn
-                                                     (cl-mpm/damage::calculate-damage
-                                                      sim
-                                                      (cl-mpm/dynamic-relaxation::sim-dt-loadstep sim))
-                                                     (setf dconv (compute-damage-delta sim))
-                                                     (setf (cl-mpm/damage::sim-stats-damage-residual sim) dconv)
-                                                     ;; (funcall post-iter-step d 0d0 (cl-mpm::sim-stats-oobf sim))
-                                                     ;; (save-conv-step sim output-dir *total-iter* global-step 0d0 (cl-mpm::sim-stats-oobf sim) 0d0)
-                                                     ;; (incf *total-iter*)
-                                                     ))
-                                        (check-damage-increment sim :max-damage-inc max-damage-inc)
-                                        (when (eq stagger-damage :FULL)
-                                          (setf (cl-mpm:sim-enable-damage sim) nil)))
-                                      (cl-mpm:update-sim sim)
-                                      (cl-mpm::update-dynamic-stats sim)
-                                      (setf dconv dconv-1)
-                                      (setf (cl-mpm/damage::sim-stats-damage-residual sim) dconv)
+                                      (when (eq stagger-damage :FULL)
+                                        (setf (cl-mpm:sim-enable-damage sim) nil))
                                       )
-                                      )
+
+                                    ;; (progn
+                                    ;;   (unless (cl-mpm:sim-enable-damage sim)
+                                    ;;     (setf dconv damage-crit)
+                                    ;;     (reset-tangent))
+                                    ;;   (setf (cl-mpm:sim-enable-damage sim) enable-damage)
+                                    ;;   (cl-mpm/damage::calculate-damage
+                                    ;;    sim
+                                    ;;    (cl-mpm/dynamic-relaxation::sim-dt-loadstep sim))
+                                    ;;   (let ((dconv-1 (compute-damage-delta sim)))
+                                    ;;     (setf dconv dconv-1)
+                                    ;;     (setf (cl-mpm/damage::sim-stats-damage-residual sim) dconv)
+                                    ;;     (cl-mpm:sim-format sim t "step ~D/~D - d-conv ~E ~A~%" stagger-i 0 dconv stagger-damage)
+                                    ;;     (when t;stagger-damage
+                                    ;;     (format t "Staggered damage step damage~%")
+                                    ;;     (loop for d from 1 to 100
+                                    ;;           when (>= dconv damage-crit)
+                                    ;;             do (progn
+                                    ;;                  (cl-mpm/damage::calculate-damage
+                                    ;;                   sim
+                                    ;;                   (cl-mpm/dynamic-relaxation::sim-dt-loadstep sim))
+                                    ;;                  (setf dconv (compute-damage-delta sim))
+                                    ;;                  (setf (cl-mpm/damage::sim-stats-damage-residual sim) dconv)
+                                    ;;                  ;; (funcall post-iter-step d 0d0 (cl-mpm::sim-stats-oobf sim))
+                                    ;;                  ;; (save-conv-step sim output-dir *total-iter* global-step 0d0 (cl-mpm::sim-stats-oobf sim) 0d0)
+                                    ;;                  ;; (incf *total-iter*)
+                                    ;;                  ))
+                                    ;;     (check-damage-increment sim :max-damage-inc max-damage-inc)
+                                    ;;     (when (eq stagger-damage :FULL)
+                                    ;;       (setf (cl-mpm:sim-enable-damage sim) nil)))
+                                    ;;   ;; (cl-mpm:update-sim sim)
+                                    ;;   ;; (cl-mpm::update-dynamic-stats sim)
+                                    ;;     (setf dconv dconv-1)
+                                    ;;     (setf (cl-mpm::sim-stats-oobf sim) crit)
+                                    ;;   (setf (cl-mpm/damage::sim-stats-damage-residual sim) dconv)
+                                    ;;   )
+                                    ;;   )
                                   (setf dconv 0d0)))))
                  (setf additional-conv (convergence-check sim))))))
     (when (>= dconv damage-crit)

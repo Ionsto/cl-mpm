@@ -601,7 +601,8 @@
                      (ductility cl-mpm/particle::mp-ductility))
         mp
       (declare (double-float damage damage-n damage-inc k k-n ybar ybar-prev dt))
-      (setf (cl-mpm/particle::mp-damage-prev-trial mp) (cl-mpm/particle::mp-damage mp))
+      ;; (break)
+      ;; (setf (cl-mpm/particle::mp-damage-prev-trial mp) (cl-mpm/particle::mp-damage mp))
       ;;Damage increment holds the delocalised driving factor
       (setf k
             (max

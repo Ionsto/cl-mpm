@@ -158,7 +158,7 @@
             (setf K (* K (cos (cl-mpm/particle::mp-phi mp))))
             (setf G (* G (sin (cl-mpm/particle::mp-phi mp))))
             )
-          (setf p-mod (max (* P-0 1d-9) (+ K (* 4/3 G))))
+          ;; (setf p-mod (max (* P-0 1d-9) (+ K (* 4/3 G))))
           )
         )
       )))
@@ -350,7 +350,7 @@
                     (cl-mpm/utils::copy-into
                      (cl-mpm/particle::mp-undamaged-tangent-stiffness mp)
                      (cl-mpm/particle::mp-tangent-stiffness mp))))
-              (setf p-mod (* 1d0 (cl-mpm/particle::p-wave-from-tangent mp (cl-mpm/particle::mp-tangent-stiffness mp)))))
+              (setf p-mod (* 1d0 (cl-mpm/particle::p-wave-from-tangent mp (cl-mpm/particle::mp-tangent-stiffness mp) :min-inelastic-ratio 1d-3))))
             )))))
 
 (defun apply-tcs-strain-degredation (mp)

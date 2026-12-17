@@ -742,7 +742,7 @@
     ;;     (the double-float (expt (the double-float (exp (- lmax))) 1))))
     (let ((lmax (cl-mpm/fastmaths::min-eigenvalue-3x3 eps)))
       ;; (the double-float (expt (the double-float (exp (- lmax))) 1))
-      (* 
+      (*
        (the double-float (expt (the double-float (exp (- lmax))) 1))
        (-
         1d0
